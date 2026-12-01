@@ -1,0 +1,3 @@
+# Every change to the default branch needs a review from one of these teams
+# (enforced by the "default-branch" ruleset, managed in paycross/github-repositories).
+* @paycross/paycross-devops @paycross/advailo-admins
