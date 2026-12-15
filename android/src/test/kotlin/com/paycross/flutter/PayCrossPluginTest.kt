@@ -45,7 +45,7 @@ internal class PayCrossPluginTest {
     fun versionInfo_reportsPluginVersionAndNoNativeVersion() {
         val info = PayCrossPlugin().versionInfo()
 
-        assertEquals("0.8.0", info.pluginVersion)
+        assertEquals("0.8.1", info.pluginVersion)
         assertNull(info.nativeSdkVersion)
     }
 
