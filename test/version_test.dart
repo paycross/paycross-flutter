@@ -16,6 +16,19 @@ String _the(String label, String path, RegExp pattern) {
   return match!.group(1)!;
 }
 
+String _newestEntry() {
+  final text = File('CHANGELOG.md').readAsStringSync();
+  final start = RegExp(r'^## \d+\.\d+\.\d+', multiLine: true).firstMatch(text);
+  expect(
+    start,
+    isNotNull,
+    reason: 'CHANGELOG.md has no numbered release heading.',
+  );
+  final rest = text.substring(start!.end);
+  final next = RegExp(r'^## ', multiLine: true).firstMatch(rest);
+  return rest.substring(0, next?.start ?? rest.length);
+}
+
 void main() {
   test('every version site agrees with the pubspec', () {
     final pubspec = _the(
@@ -40,6 +53,11 @@ void main() {
         'android/src/test/kotlin/com/paycross/flutter/PayCrossPluginTest.kt',
         RegExp(r'assertEquals\("(\S+)",\s*info\.pluginVersion\)'),
       ),
+      'README.md': _the(
+        'the install constraint',
+        'README.md',
+        RegExp(r'^\s+paycross_flutter:\s*\^(\S+)\s*$', multiLine: true),
+      ),
     };
 
     final drifted = <String>[
@@ -54,6 +72,57 @@ void main() {
           'pubspec.yaml says $pubspec. Bump every version site together, or '
           'versionInfo() reports one version to the merchant while pub '
           'resolves another.',
+    );
+  });
+
+  test('the newest CHANGELOG release heading is the pubspec version', () {
+    final pubspec = _the(
+      'pubspec',
+      'pubspec.yaml',
+      RegExp(r'^version:\s*(\S+)\s*$', multiLine: true),
+    );
+    final newest = _the(
+      'the newest release heading',
+      'CHANGELOG.md',
+      RegExp(r'^## (\d+\.\d+\.\d+\S*)\s*$', multiLine: true),
+    );
+    expect(
+      newest,
+      pubspec,
+      reason:
+          'CHANGELOG.md opens with $newest but pubspec.yaml says $pubspec. '
+          'Write the release entry in the same change as the bump.',
+    );
+  });
+
+  test('the newest CHANGELOG entry names the native releases it pins', () {
+    final android = _the(
+      'the Android pin',
+      'android/build.gradle.kts',
+      RegExp(r'"com\.pay-cross:paycross-android:([^"]+)"'),
+    );
+    final ios = _the(
+      'the iOS pin',
+      'ios/paycross_flutter/Package.swift',
+      RegExp(r'payment-ios-sdk\.git",\s*\.upToNextMinor\(from:\s*"([^"]+)"\)'),
+    );
+    final named = RegExp(
+      r'Pins\s+the\s+native\s+releases\s+paycross-android\s+(\d+\.\d+\.\d+)'
+      r'\s+and\s+PayCross\s+(\d+\.\d+\.\d+)',
+    ).firstMatch(_newestEntry());
+    expect(
+      named,
+      isNotNull,
+      reason:
+          'The newest CHANGELOG entry does not say "Pins the native releases '
+          'paycross-android <version> and PayCross <version>".',
+    );
+    expect(
+      [named!.group(1), named.group(2)],
+      [android, ios],
+      reason:
+          'The newest CHANGELOG entry names other native versions than '
+          'android/build.gradle.kts and Package.swift pin.',
     );
   });
 }

@@ -108,7 +108,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
 
     private static let state = PluginState()
 
-    private static let pluginVersion = "0.8.1"
+    private static let pluginVersion = "0.9.0"
 
     private static let errorNotConfigured = "paycross_not_configured"
     private static let errorBusy = "paycross_busy"

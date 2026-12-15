@@ -10,7 +10,7 @@ Cards on both platforms, Google Pay on Android, and Apple Pay on iOS.
 
 ```yaml
 dependencies:
-  paycross_flutter: ^0.8.1
+  paycross_flutter: ^0.9.0
 ```
 
 Then raise both platform minimums: `minSdk = 24` in your app's
@@ -38,6 +38,22 @@ switch (result) {
 ```
 
 The [example app](example/lib/main.dart) is this quickstart as a runnable screen.
+
+## Accessibility and device data
+
+The payment sheet is native, so its accessibility and the data it sends come
+from the native SDKs this plugin pins; the [changelog](CHANGELOG.md) names the
+versions. The sheet is designed to meet WCAG 2.1 level AA with TalkBack and
+VoiceOver. That is a design goal checked by automated tests, not a
+certification; test your own screens with a screen reader.
+
+With a card payment the native SDKs send the device type, OS version and model,
+and no device identifier. Every API call names this plugin and the native SDK
+in its `User-Agent` header, as `PayCross-Flutter/<version> PayCross-Android/<version>`
+or `PayCross-Flutter/<version> PayCross-iOS/<version>`. For your store
+disclosures, the iOS SDK ships a privacy manifest, and the
+[Android SDK README](https://github.com/paycross/payment-android-sdk#data-safety)
+lists what to declare in the Play Console Data safety form.
 
 ## Documentation
 
