@@ -8,6 +8,21 @@
   asking for before it is opened. Every demo before it ran the sheet from
   paycross-android 0.8.4 and PayCross 0.7.3.
 
+## 0.8.1
+
+Pins the native releases paycross-android 0.8.7 and PayCross 0.8.1. No Dart API
+change.
+
+* Android: On Android 15 and newer, the payment sheet is no longer drawn under
+  the status bar and navigation buttons. The Pay button and the fields stay clear
+  of the system bars, the display cutout and the keyboard.
+* Android: A 3-D Secure page that fails to load now ends the payment as pending,
+  with its transaction id, instead of showing a long spinner.
+* Android: A second tap on Pay while a payment is submitting is ignored.
+* Android: The Pay button is enabled again after any submit error.
+* Android: An unexpected error while checking the payment status no longer
+  crashes the app.
+
 ## 0.8.0
 
 **Breaking:** iOS uses Swift Package Manager only; the plugin no longer ships a
