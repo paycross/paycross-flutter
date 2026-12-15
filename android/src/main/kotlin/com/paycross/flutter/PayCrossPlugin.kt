@@ -29,17 +29,23 @@ import com.paycross.sdk.PayCrossPrimaryButton
 import com.paycross.sdk.PayCrossResult
 import com.paycross.sdk.PayCrossShapes
 import com.paycross.sdk.PayCrossTypography
+import com.paycross.sdk.PayCrossWrapperApi
 import com.paycross.sdk.PendingReason
 import com.paycross.sdk.Recovery
 import com.paycross.sdk.TestCardPrefill
 import com.paycross.sdk.ThemeMode
+import com.paycross.sdk.registerWrapper
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.PluginRegistry
 
 /** Flutter plugin that bridges the Dart API onto the native Android SDK. */
-class PayCrossPlugin : FlutterPlugin, ActivityAware, PayCrossHostApi {
+class PayCrossPlugin internal constructor(
+    private val wrapperRegistrar: (name: String, version: String) -> Unit
+) : FlutterPlugin, ActivityAware, PayCrossHostApi {
+
+    constructor() : this(::registerWithNativeSdk)
 
     private var binding: ActivityPluginBinding? = null
 
@@ -100,12 +106,17 @@ class PayCrossPlugin : FlutterPlugin, ActivityAware, PayCrossHostApi {
     // MARK: - PayCrossHostApi
 
     override fun configure(configuration: PcConfiguration) {
+        wrapperRegistrar("Flutter", PLUGIN_VERSION)
         if (pending != null) {
             // Changing the environment resets the Retrofit client, which is undefined under a live poll loop.
             throw integrationError(ERROR_BUSY, "Cannot reconfigure while a payment is in flight.")
         }
         cached = configuration
         applyConfiguration(configuration)
+    }
+
+    internal fun forgetConfiguration() {
+        cached = null
     }
 
     override fun versionInfo(): PcVersionInfo = PcVersionInfo(
@@ -234,6 +245,11 @@ class PayCrossPlugin : FlutterPlugin, ActivityAware, PayCrossHostApi {
         // FlutterError is what Pigeon forwards to Dart with the code intact.
         fun integrationError(code: String, message: String) = FlutterError(code, message)
     }
+}
+
+@OptIn(PayCrossWrapperApi::class)
+private fun registerWithNativeSdk(name: String, version: String) {
+    PayCross.registerWrapper(name, version)
 }
 
 // MARK: - Mapping
