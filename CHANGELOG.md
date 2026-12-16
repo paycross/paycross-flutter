@@ -10,13 +10,13 @@
 
 ## 0.9.0
 
-Pins the native releases paycross-android 0.9.1 and PayCross 0.9.0. No Dart API
+Pins the native releases paycross-android 0.9.2 and PayCross 0.9.1. No Dart API
 change, and the Pigeon contract is unchanged. The sheet is native, so the
 accessibility changes and the device data below come with the pins.
 
 * Every API call names the plugin and the native SDK in its `User-Agent`
-  header: `PayCross-Flutter/0.9.0 PayCross-Android/0.9.1` on Android and
-  `PayCross-Flutter/0.9.0 PayCross-iOS/0.9.0` on iOS. The plugin registers
+  header: `PayCross-Flutter/0.9.0 PayCross-Android/0.9.2` on Android and
+  `PayCross-Flutter/0.9.0 PayCross-iOS/0.9.1` on iOS. The plugin registers
   itself with each native SDK when `PayCross.configure` runs.
 * The card submission's `browser_info` gains `device_type` (`phone` or
   `tablet`), `device_os` (for example `Android 14` or `iOS 17.4`) and
@@ -28,7 +28,14 @@ accessibility changes and the device data below come with the pins.
   Address, and the Android SDK's README has a Data safety section with
   suggested Play Console answers.
 * On Android, the CVV field no longer shows "Enter a valid CVV" while the
-  payment is processing (paycross-android 0.9.1).
+  payment is processing.
+* If a Pay gets no response from the server, the next Pay resends the same
+  request with the same idempotency key, so the card is not charged twice.
+* While a payment is in flight the form is disabled, and Back, Cancel and
+  dismissing the sheet do nothing.
+* A 3-D Secure page that is ready appears within about one second.
+* A session that fails to load shows a Retry button.
+* Expired saved cards are not listed.
 * Android: TalkBack. The four card fields say `Required`, the merchant's group
   titles are headings, the Google Pay area is named `Google Pay`, the 3-D Secure
   step is titled `Card verification` and announced, and saved-card rows are at
