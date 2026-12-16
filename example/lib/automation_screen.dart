@@ -51,7 +51,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ? labelForError(e)
           : 'Integration error (${e.code.name}) — ${e.message}';
     } catch (e) {
-      describe = widget.e2e ? 'error:unexpected' : 'Unexpected error — $e';
+      describe =
+          widget.e2e ? labelForUnexpectedError() : 'Unexpected error — $e';
     } finally {
       if (mounted) setState(() => _busy = false);
     }

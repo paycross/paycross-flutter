@@ -13,6 +13,8 @@ String labelForResult(PayCrossResult result) => switch (result) {
 String labelForError(PayCrossIntegrationError error) =>
     'error:${error.code.name}';
 
+String labelForUnexpectedError() => 'error:unexpected';
+
 String recoveryToken(PayCrossRecovery recovery) => switch (recovery) {
   RecoveryRetry() => 'retry',
   RecoveryChangeMethod() => 'change_method',
