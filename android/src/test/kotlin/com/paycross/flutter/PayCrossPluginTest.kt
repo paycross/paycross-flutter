@@ -301,12 +301,14 @@ internal class PayCrossPluginTest {
             ?: throw AssertionError("expected a FlutterError, got $error")
     }
 
-    // WHY: the unit-test android.jar cannot run Activity's constructor, so the instance is allocated without it.
+    // The unit-test android.jar cannot run Activity's constructor, so the instance is allocated without it.
     private fun detachedActivity(): Activity {
-        val field = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe")
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val field = unsafeClass.getDeclaredField("theUnsafe")
         field.isAccessible = true
-        val unsafe = field.get(null) as sun.misc.Unsafe
-        return unsafe.allocateInstance(Activity::class.java) as Activity
+        val unsafe = field.get(null)
+        val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
+        return allocate.invoke(unsafe, Activity::class.java) as Activity
     }
 
     private fun bindingTo(activity: Activity): ActivityPluginBinding =
