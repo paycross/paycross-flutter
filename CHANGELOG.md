@@ -12,6 +12,9 @@
   configuration that throws used to fail every later call with `paycross_busy`,
   and on iOS a second `presentPayment` or `configure` was accepted while the
   first sheet was still shown.
+* The demo shop disables Pay after a decline that must not be retried and no
+  longer asks for another card on that order, and the automation screen frees
+  Pay after any error, not only an integration error.
 
 ## 0.9.0
 
