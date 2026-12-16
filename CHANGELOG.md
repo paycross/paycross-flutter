@@ -10,12 +10,12 @@
 
 ## 0.9.0
 
-Pins the native releases paycross-android 0.9.0 and PayCross 0.9.0. No Dart API
+Pins the native releases paycross-android 0.9.1 and PayCross 0.9.0. No Dart API
 change, and the Pigeon contract is unchanged. The sheet is native, so the
 accessibility changes and the device data below come with the pins.
 
 * Every API call names the plugin and the native SDK in its `User-Agent`
-  header: `PayCross-Flutter/0.9.0 PayCross-Android/0.9.0` on Android and
+  header: `PayCross-Flutter/0.9.0 PayCross-Android/0.9.1` on Android and
   `PayCross-Flutter/0.9.0 PayCross-iOS/0.9.0` on iOS. The plugin registers
   itself with each native SDK when `PayCross.configure` runs.
 * The card submission's `browser_info` gains `device_type` (`phone` or
@@ -27,6 +27,8 @@ accessibility changes and the device data below come with the pins.
   the iOS SDK's privacy manifest now lists Other Data Types and Physical
   Address, and the Android SDK's README has a Data safety section with
   suggested Play Console answers.
+* On Android, the CVV field no longer shows "Enter a valid CVV" while the
+  payment is processing (paycross-android 0.9.1).
 * Android: TalkBack. The four card fields say `Required`, the merchant's group
   titles are headings, the Google Pay area is named `Google Pay`, the 3-D Secure
   step is titled `Card verification` and announced, and saved-card rows are at
