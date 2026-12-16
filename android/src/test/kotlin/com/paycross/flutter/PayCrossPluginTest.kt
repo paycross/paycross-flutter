@@ -4,6 +4,8 @@ import com.paycross.flutter.generated.FlutterError
 import com.paycross.flutter.generated.PcAppearance
 import com.paycross.flutter.generated.PcCancelled
 import com.paycross.flutter.generated.PcColors
+import com.paycross.flutter.generated.PcConfiguration
+import com.paycross.flutter.generated.PcEnvironment
 import com.paycross.flutter.generated.PcFailure
 import com.paycross.flutter.generated.PcPaymentResult
 import com.paycross.flutter.generated.PcPending
@@ -45,8 +47,21 @@ internal class PayCrossPluginTest {
     fun versionInfo_reportsPluginVersionAndNoNativeVersion() {
         val info = PayCrossPlugin().versionInfo()
 
-        assertEquals("0.8.1", info.pluginVersion)
+        assertEquals("0.9.0", info.pluginVersion)
         assertNull(info.nativeSdkVersion)
+    }
+
+    @Test
+    fun configure_registersFlutterAsTheWrapperAtThePluginVersion() {
+        val registered = mutableListOf<Pair<String, String>>()
+        val plugin = PayCrossPlugin { name, version -> registered += name to version }
+        try {
+            plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+        } finally {
+            plugin.forgetConfiguration()
+        }
+
+        assertEquals(listOf("Flutter" to plugin.versionInfo().pluginVersion), registered)
     }
 
     @Test

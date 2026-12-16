@@ -1,6 +1,6 @@
 import Flutter
 import Foundation
-import PayCross
+@_spi(PayCrossWrapper) import PayCross
 import PayCrossCore
 import UIKit
 
@@ -25,6 +25,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
     // MARK: - PayCrossHostApi
 
     func configure(configuration: PcConfiguration) throws {
+        PayCrossAPI.registerWrapper(name: "Flutter", version: Self.pluginVersion)
         if Self.state.isPresenting {
             throw PigeonError(
                 code: Self.errorBusy,
@@ -107,7 +108,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
 
     private static let state = PluginState()
 
-    private static let pluginVersion = "0.8.1"
+    private static let pluginVersion = "0.9.0"
 
     private static let errorNotConfigured = "paycross_not_configured"
     private static let errorBusy = "paycross_busy"

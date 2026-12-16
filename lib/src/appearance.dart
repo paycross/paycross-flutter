@@ -50,8 +50,8 @@ class PayCrossColors {
   /// The fill behind the card inputs, stored-card rows and field groups.
   final Color? component;
 
-  /// The border around those components. On iOS it paints only when
-  /// [PayCrossShapes.borderWidth] is set.
+  /// The border around those components. On iOS it is 1 pt unless
+  /// [PayCrossShapes.borderWidth] is set; set that to zero for none.
   final Color? componentBorder;
 
   /// Primary text: the amount, field contents and button labels.
@@ -126,8 +126,8 @@ class PayCrossShapes {
   /// to [cornerRadius], then to the platform's own.
   final double? buttonCornerRadius;
 
-  /// The thickness of the border around the card inputs. On iOS the border
-  /// paints only when this is set.
+  /// The thickness of the border around the card inputs. On iOS an unset value
+  /// draws a 1 pt border, and zero draws none.
   final double? borderWidth;
 
   g.PcShapes _toPigeon() => g.PcShapes(
