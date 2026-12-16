@@ -90,4 +90,19 @@ class RunnerTests: XCTestCase {
         XCTAssertEqual((pigeon as? PcFailure)?.recovery, "verify_before_retry")
         XCTAssertEqual((pigeon as? PcFailure)?.transactionId, "tx-1")
     }
+
+    func testThePluginStaysBusyUntilTheSheetEndsEvenAfterItsResultIsTaken() {
+        let state = PluginState()
+        XCTAssertTrue(state.beginPresenting { _ in })
+
+        XCTAssertNotNil(state.takePending())
+
+        XCTAssertTrue(state.isPresenting)
+        XCTAssertFalse(state.beginPresenting { _ in })
+
+        state.endPresenting()
+
+        XCTAssertFalse(state.isPresenting)
+        XCTAssertTrue(state.beginPresenting { _ in })
+    }
 }

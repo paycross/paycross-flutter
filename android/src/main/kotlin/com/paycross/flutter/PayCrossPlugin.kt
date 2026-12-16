@@ -42,10 +42,11 @@ import io.flutter.plugin.common.PluginRegistry
 
 /** Flutter plugin that bridges the Dart API onto the native Android SDK. */
 class PayCrossPlugin internal constructor(
+    private val applyConfiguration: (PcConfiguration) -> Unit = ::initNativeSdk,
     private val wrapperRegistrar: (name: String, version: String) -> Unit
 ) : FlutterPlugin, ActivityAware, PayCrossHostApi {
 
-    constructor() : this(::registerWithNativeSdk)
+    constructor() : this(wrapperRegistrar = ::registerWithNativeSdk)
 
     private var binding: ActivityPluginBinding? = null
 
@@ -157,12 +158,20 @@ class PayCrossPlugin internal constructor(
         }
 
         // Re-applied on every call, because a hot restart resets the SDK's process state.
-        applyConfiguration(configuration)
+        try {
+            applyConfiguration(configuration)
+        } catch (e: Throwable) {
+            return finishPending(
+                Result.failure(
+                    integrationError(ERROR_NOT_CONFIGURED, "Could not apply the configuration: ${e.message}.")
+                )
+            )
+        }
 
         try {
             val intent = PayCrossContract().createIntent(activity, sessionToken)
             activity.startActivityForResult(intent, REQUEST_CODE)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             finishPending(
                 Result.failure(
                     integrationError(
@@ -208,21 +217,6 @@ class PayCrossPlugin internal constructor(
         callback(result)
     }
 
-    private fun applyConfiguration(configuration: PcConfiguration) {
-        PayCross.init(
-            environment = configuration.environment.toNative(),
-            // toInt() keeps the low 32 bits, which is the signed @ColorInt the SDK expects.
-            brandColor = configuration.brandColorArgb?.toInt(),
-            testCardPrefill = configuration.testCardPrefill?.toNative(),
-            // Google rejects a production request without a merchant ID, so it is passed through as is.
-            googlePayMerchantId = configuration.googlePayMerchantId,
-            // Apple Pay is iOS only, so there is no Android wallet to configure with applePayMerchantId.
-            appearance = configuration.appearance?.toNative(),
-            // The SDK owns locale resolution and skips a malformed tag, so the value is not checked here.
-            locale = configuration.locale
-        )
-    }
-
     private companion object {
         // Not 0, because the host Activity's own result codes share this space.
         const val REQUEST_CODE = 0x5043
@@ -250,6 +244,21 @@ class PayCrossPlugin internal constructor(
 @OptIn(PayCrossWrapperApi::class)
 private fun registerWithNativeSdk(name: String, version: String) {
     PayCross.registerWrapper(name, version)
+}
+
+private fun initNativeSdk(configuration: PcConfiguration) {
+    PayCross.init(
+        environment = configuration.environment.toNative(),
+        // toInt() keeps the low 32 bits, which is the signed @ColorInt the SDK expects.
+        brandColor = configuration.brandColorArgb?.toInt(),
+        testCardPrefill = configuration.testCardPrefill?.toNative(),
+        // Google rejects a production request without a merchant ID, so it is passed through as is.
+        googlePayMerchantId = configuration.googlePayMerchantId,
+        // Apple Pay is iOS only, so there is no Android wallet to configure with applePayMerchantId.
+        appearance = configuration.appearance?.toNative(),
+        // The SDK owns locale resolution and skips a malformed tag, so the value is not checked here.
+        locale = configuration.locale
+    )
 }
 
 // MARK: - Mapping

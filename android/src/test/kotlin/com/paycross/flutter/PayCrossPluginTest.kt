@@ -1,5 +1,6 @@
 package com.paycross.flutter
 
+import android.app.Activity
 import com.paycross.flutter.generated.FlutterError
 import com.paycross.flutter.generated.PcAppearance
 import com.paycross.flutter.generated.PcCancelled
@@ -18,6 +19,8 @@ import com.paycross.sdk.PayCrossResult
 import com.paycross.sdk.PendingReason
 import com.paycross.sdk.Recovery
 import com.paycross.sdk.ThemeMode
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -263,4 +266,52 @@ internal class PayCrossPluginTest {
         assertEquals("result_lost", pigeon.reason)
         assertNull(pigeon.transactionId)
     }
+
+    @Test
+    fun aConfigurationThatThrowsWhilePresenting_failsTheCallAndLeavesThePluginFree() {
+        var failing = false
+        val plugin = PayCrossPlugin(
+            applyConfiguration = { if (failing) throw IllegalStateException("init failed") },
+            wrapperRegistrar = { _, _ -> }
+        )
+        plugin.onAttachedToActivity(bindingTo(detachedActivity()))
+        try {
+            plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            failing = true
+
+            val first = presentWith(plugin)
+            val second = presentWith(plugin)
+            failing = false
+            plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+
+            assertEquals("paycross_not_configured", first.code)
+            assertEquals("paycross_not_configured", second.code)
+        } finally {
+            plugin.onDetachedFromActivity()
+            plugin.forgetConfiguration()
+        }
+    }
+
+    private fun presentWith(plugin: PayCrossPlugin): FlutterError {
+        var result: Result<PcPaymentResult>? = null
+        plugin.presentPayment("token") { result = it }
+        val error = requireNotNull(result) { "the callback was never invoked" }
+            .exceptionOrNull()
+        return error as? FlutterError
+            ?: throw AssertionError("expected a FlutterError, got $error")
+    }
+
+    // WHY: the unit-test android.jar cannot run Activity's constructor, so the instance is allocated without it.
+    private fun detachedActivity(): Activity {
+        val field = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe")
+        field.isAccessible = true
+        val unsafe = field.get(null) as sun.misc.Unsafe
+        return unsafe.allocateInstance(Activity::class.java) as Activity
+    }
+
+    private fun bindingTo(activity: Activity): ActivityPluginBinding =
+        Proxy.newProxyInstance(
+            ActivityPluginBinding::class.java.classLoader,
+            arrayOf(ActivityPluginBinding::class.java)
+        ) { _, method, _ -> if (method.name == "getActivity") activity else null } as ActivityPluginBinding
 }

@@ -7,6 +7,11 @@
   them rather than only turning red, and a country select that shows what it is
   asking for before it is opened. Every demo before it ran the sheet from
   paycross-android 0.8.4 and PayCross 0.7.3.
+* The plugin stays busy from `presentPayment` until the sheet's result reaches
+  Dart, and an error while presenting no longer leaves it busy: on Android a
+  configuration that throws used to fail every later call with `paycross_busy`,
+  and on iOS a second `presentPayment` or `configure` was accepted while the
+  first sheet was still shown.
 
 ## 0.9.0
 
