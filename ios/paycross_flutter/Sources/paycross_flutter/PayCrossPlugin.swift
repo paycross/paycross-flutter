@@ -65,6 +65,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
         }
 
         Task { @MainActor in
+            defer { Self.state.endPresenting() }
             guard let presenter = Self.topmostViewController() else {
                 return Self.finishPending(.failure(
                     Self.error(Self.errorNoPresenter, "No view controller is available to present from.")
@@ -123,7 +124,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
     private static func apply(_ configuration: PcConfiguration) {
         PayCrossAPI.configure(
             environment: configuration.environment.toNative(),
-            testCardPrefill: configuration.testCardPrefill?.toNative(),
+            testCardPrefill: configuration.nativeTestCardPrefill,
             applePayMerchantIdentifier: configuration.applePayMerchantId,
             appearance: configuration.appearance?.toNative()
                 // Dart sends the deprecated brand colour only when no appearance is given.
@@ -138,6 +139,10 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
 }
 
 // MARK: - Mapping
+
+extension PcConfiguration {
+    var nativeTestCardPrefill: TestCardPrefill? { environment == .sandbox ? testCardPrefill?.toNative() : nil }
+}
 
 private extension PcEnvironment {
     func toNative() -> PayCrossEnvironment {
@@ -292,24 +297,31 @@ extension Recovery {
 // MARK: - Shared state
 
 // @unchecked Sendable: reads run on the channel thread, writes on the main actor; the lock keeps both safe.
-private final class PluginState: @unchecked Sendable {
+final class PluginState: @unchecked Sendable {
     private let lock = NSLock()
     private var storedConfiguration: PcConfiguration?
     private var pending: ((Result<PcPaymentResult, Error>) -> Void)?
+    private var presenting = false
 
     var cached: PcConfiguration? {
         get { lock.withLock { storedConfiguration } }
         set { lock.withLock { storedConfiguration = newValue } }
     }
 
-    var isPresenting: Bool { lock.withLock { pending != nil } }
+    // WHY: the result is taken before the sheet's task ends, so busy is its own flag rather than a pending result.
+    var isPresenting: Bool { lock.withLock { presenting } }
 
     func beginPresenting(_ completion: @escaping (Result<PcPaymentResult, Error>) -> Void) -> Bool {
         lock.withLock {
-            if pending != nil { return false }
+            if presenting { return false }
+            presenting = true
             pending = completion
             return true
         }
+    }
+
+    func endPresenting() {
+        lock.withLock { presenting = false }
     }
 
     func takePending() -> ((Result<PcPaymentResult, Error>) -> Void)? {

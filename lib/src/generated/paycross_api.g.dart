@@ -188,7 +188,7 @@ class PcTestCardPrefill {
 
   @override
   String toString() {
-    return 'PcTestCardPrefill(cardholderName: $cardholderName, pan: $pan, expireMonth: $expireMonth, expireYear: $expireYear, cvv: $cvv, saveCard: $saveCard)';
+    return 'PcTestCardPrefill(redacted)';
   }
 }
 

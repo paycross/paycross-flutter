@@ -44,12 +44,13 @@ jobs:
         run: |
           set -euo pipefail
           dart run pigeon --input pigeons/paycross_api.dart
+          dart run tool/redact_pigeon.dart
           # The committed Dart is formatted, so compare formatted output.
           dart format lib/src/generated
           # Staged so that a new generated file also shows in the diff.
           git add -A lib/src/generated android/src/main/kotlin/com/paycross/flutter/generated ios/paycross_flutter/Sources/paycross_flutter/generated
           if ! git diff --cached --exit-code -- lib/src/generated android/src/main/kotlin/com/paycross/flutter/generated ios/paycross_flutter/Sources/paycross_flutter/generated; then
-            echo "::error::Pigeon output is stale. Run: dart run pigeon --input pigeons/paycross_api.dart && dart format lib/src/generated"
+            echo "::error::Pigeon output is stale. Run: dart run pigeon --input pigeons/paycross_api.dart && dart run tool/redact_pigeon.dart && dart format lib/src/generated"
             exit 1
           fi
 

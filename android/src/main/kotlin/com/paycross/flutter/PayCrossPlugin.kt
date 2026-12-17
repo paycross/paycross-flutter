@@ -42,10 +42,14 @@ import io.flutter.plugin.common.PluginRegistry
 
 /** Flutter plugin that bridges the Dart API onto the native Android SDK. */
 class PayCrossPlugin internal constructor(
+    private val applyConfiguration: (PcConfiguration) -> Unit = ::initNativeSdk,
+    private val launchSheet: (Activity, String) -> Unit = { activity, token ->
+        activity.startActivityForResult(PayCrossContract().createIntent(activity, token), REQUEST_CODE)
+    },
     private val wrapperRegistrar: (name: String, version: String) -> Unit
 ) : FlutterPlugin, ActivityAware, PayCrossHostApi {
 
-    constructor() : this(::registerWithNativeSdk)
+    constructor() : this(wrapperRegistrar = ::registerWithNativeSdk)
 
     private var binding: ActivityPluginBinding? = null
 
@@ -81,7 +85,9 @@ class PayCrossPlugin internal constructor(
     override fun onDetachedFromActivityForConfigChanges() = detach()
 
     override fun onDetachedFromActivity() {
+        val finishing = binding?.activity?.isFinishing == true
         detach()
+        if (finishing) clearSheetOpen()
         finishPending(
             Result.failure(
                 integrationError(
@@ -107,12 +113,18 @@ class PayCrossPlugin internal constructor(
 
     override fun configure(configuration: PcConfiguration) {
         wrapperRegistrar("Flutter", PLUGIN_VERSION)
-        if (pending != null) {
+        if (synchronized(LOCK) { sheetOpen }) {
             // Changing the environment resets the Retrofit client, which is undefined under a live poll loop.
             throw integrationError(ERROR_BUSY, "Cannot reconfigure while a payment is in flight.")
         }
-        cached = configuration
-        applyConfiguration(configuration)
+        val effective = if (configuration.environment == PcEnvironment.PRODUCTION) {
+            // WHY: the native SDKs drop a test prefill in production, so this plugin never sends card data to a live SDK.
+            configuration.copy(testCardPrefill = null)
+        } else {
+            configuration
+        }
+        cached = effective
+        applyConfiguration(effective)
     }
 
     internal fun forgetConfiguration() {
@@ -148,22 +160,30 @@ class PayCrossPlugin internal constructor(
 
         // The latch is process-wide because Flutter engines share one Activity task.
         synchronized(LOCK) {
-            if (pending != null) {
+            if (sheetOpen) {
                 return callback(
                     Result.failure(integrationError(ERROR_BUSY, "A payment is already in flight."))
                 )
             }
+            sheetOpen = true
             pending = callback
         }
 
         // Re-applied on every call, because a hot restart resets the SDK's process state.
-        applyConfiguration(configuration)
+        try {
+            applyConfiguration(configuration)
+        } catch (e: Throwable) {
+            return finishSheet(
+                Result.failure(
+                    integrationError(ERROR_NOT_CONFIGURED, "Could not apply the configuration: ${e.message}.")
+                )
+            )
+        }
 
         try {
-            val intent = PayCrossContract().createIntent(activity, sessionToken)
-            activity.startActivityForResult(intent, REQUEST_CODE)
-        } catch (e: Exception) {
-            finishPending(
+            launchSheet(activity, sessionToken)
+        } catch (e: Throwable) {
+            finishSheet(
                 Result.failure(
                     integrationError(
                         ERROR_NO_ACTIVITY,
@@ -178,6 +198,7 @@ class PayCrossPlugin internal constructor(
     // MARK: - Result plumbing
 
     private fun deliver(resultCode: Int, data: Intent?) {
+        clearSheetOpen()
         // parseResult reads a lost payload as Cancelled, so the payload is checked first.
         val lost = resultCode == Activity.RESULT_OK && data?.hasExtra(EXTRA_RESULT) != true
         if (lost) {
@@ -208,19 +229,13 @@ class PayCrossPlugin internal constructor(
         callback(result)
     }
 
-    private fun applyConfiguration(configuration: PcConfiguration) {
-        PayCross.init(
-            environment = configuration.environment.toNative(),
-            // toInt() keeps the low 32 bits, which is the signed @ColorInt the SDK expects.
-            brandColor = configuration.brandColorArgb?.toInt(),
-            testCardPrefill = configuration.testCardPrefill?.toNative(),
-            // Google rejects a production request without a merchant ID, so it is passed through as is.
-            googlePayMerchantId = configuration.googlePayMerchantId,
-            // Apple Pay is iOS only, so there is no Android wallet to configure with applePayMerchantId.
-            appearance = configuration.appearance?.toNative(),
-            // The SDK owns locale resolution and skips a malformed tag, so the value is not checked here.
-            locale = configuration.locale
-        )
+    private fun finishSheet(result: Result<PcPaymentResult>) {
+        clearSheetOpen()
+        finishPending(result)
+    }
+
+    private fun clearSheetOpen() {
+        synchronized(LOCK) { sheetOpen = false }
     }
 
     private companion object {
@@ -240,6 +255,7 @@ class PayCrossPlugin internal constructor(
         val LOCK = Any()
 
         var pending: ((Result<PcPaymentResult>) -> Unit)? = null
+        var sheetOpen = false
         var cached: PcConfiguration? = null
 
         // FlutterError is what Pigeon forwards to Dart with the code intact.
@@ -250,6 +266,21 @@ class PayCrossPlugin internal constructor(
 @OptIn(PayCrossWrapperApi::class)
 private fun registerWithNativeSdk(name: String, version: String) {
     PayCross.registerWrapper(name, version)
+}
+
+private fun initNativeSdk(configuration: PcConfiguration) {
+    PayCross.init(
+        environment = configuration.environment.toNative(),
+        // toInt() keeps the low 32 bits, which is the signed @ColorInt the SDK expects.
+        brandColor = configuration.brandColorArgb?.toInt(),
+        testCardPrefill = configuration.testCardPrefill?.toNative(),
+        // Google rejects a production request without a merchant ID, so it is passed through as is.
+        googlePayMerchantId = configuration.googlePayMerchantId,
+        // Apple Pay is iOS only, so there is no Android wallet to configure with applePayMerchantId.
+        appearance = configuration.appearance?.toNative(),
+        // The SDK owns locale resolution and skips a malformed tag, so the value is not checked here.
+        locale = configuration.locale
+    )
 }
 
 // MARK: - Mapping

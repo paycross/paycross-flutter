@@ -32,7 +32,10 @@ void main() {
   group('a refusal', () {
     test('a card that might work next time is a decline', () {
       expect(_refusalFor(const RecoveryChangeMethod()), shopDeclinedMessage);
-      expect(_refusalFor(const RecoveryDoNotRetry()), shopDeclinedMessage);
+    });
+
+    test('a card that will never work does not invite another attempt', () {
+      expect(_refusalFor(const RecoveryDoNotRetry()), shopFinalDeclineMessage);
     });
 
     test('an attempt worth repeating asks for one', () {
@@ -102,8 +105,13 @@ void main() {
       );
     });
 
+    test('is refused after a decline that must not be retried', () {
+      expect(shopMayPayAgain(_refused(const RecoveryDoNotRetry())), isFalse);
+    });
+
     test('is allowed after a decline, a cancellation and a throw', () {
-      expect(shopMayPayAgain(_refused(const RecoveryDoNotRetry())), isTrue);
+      expect(shopMayPayAgain(_refused(const RecoveryChangeMethod())), isTrue);
+      expect(shopMayPayAgain(_refused(const RecoveryRetry())), isTrue);
       expect(shopMayPayAgain(_run(const PayCrossCancelled())), isTrue);
       expect(shopMayPayAgain(_run(null)), isTrue);
     });
@@ -113,6 +121,7 @@ void main() {
     final messages = <String>[
       shopCancelledMessage,
       shopDeclinedMessage,
+      shopFinalDeclineMessage,
       shopTryAgainMessage,
       shopContactUsMessage,
       shopUnresolvedMessage,

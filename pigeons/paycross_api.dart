@@ -1,4 +1,4 @@
-// Regenerate: dart run pigeon --input pigeons/paycross_api.dart && dart format lib/src/generated. Pin pigeon exactly.
+// Regenerate: dart run pigeon --input pigeons/paycross_api.dart && dart run tool/redact_pigeon.dart && dart format lib/src/generated. Pin pigeon exactly.
 import 'package:pigeon/pigeon.dart';
 
 @ConfigurePigeon(

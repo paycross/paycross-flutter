@@ -7,6 +7,16 @@
   them rather than only turning red, and a country select that shows what it is
   asking for before it is opened. Every demo before it ran the sheet from
   paycross-android 0.8.4 and PayCross 0.7.3.
+* The plugin stays busy from `presentPayment` until the sheet's result reaches
+  Dart, and an error while presenting no longer leaves it busy: on Android a
+  configuration that throws used to fail every later call with `paycross_busy`,
+  and on iOS a second `presentPayment` or `configure` was accepted while the
+  first sheet was still shown.
+* The demo shop disables Pay after a decline that must not be retried and no
+  longer asks for another card on that order, and the automation screen frees
+  Pay after any error, not only an integration error.
+* On Android a second payment sheet is refused with `paycross_busy` until the first one closes, even after the host Activity or engine was destroyed while it was open.
+* The test card prefill is dropped by both plugins outside sandbox, and the generated Pigeon classes no longer print its card number or CVV.
 
 ## 0.9.0
 
