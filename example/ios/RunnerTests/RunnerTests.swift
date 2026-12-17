@@ -105,4 +105,35 @@ class RunnerTests: XCTestCase {
         XCTAssertFalse(state.isPresenting)
         XCTAssertTrue(state.beginPresenting { _ in })
     }
+
+    func testTheGeneratedPrefillPrintsNoCardData() {
+        let prefill = PcTestCardPrefill(
+            cardholderName: "Test",
+            pan: "4111111111111111",
+            expireMonth: "12",
+            expireYear: "2030",
+            cvv: "123",
+            saveCard: false
+        )
+        let configuration = PcConfiguration(environment: .sandbox, testCardPrefill: prefill)
+
+        for text in [String(describing: prefill), String(describing: configuration)] {
+            XCTAssertFalse(text.contains("4111111111111111"))
+            XCTAssertTrue(text.contains("PcTestCardPrefill(redacted)"))
+        }
+    }
+
+    func testATestCardPrefillReachesTheSdkInSandboxOnly() {
+        let prefill = PcTestCardPrefill(
+            cardholderName: "Test",
+            pan: "4111111111111111",
+            expireMonth: "12",
+            expireYear: "2030",
+            cvv: "123",
+            saveCard: false
+        )
+
+        XCTAssertNotNil(PcConfiguration(environment: .sandbox, testCardPrefill: prefill).nativeTestCardPrefill)
+        XCTAssertNil(PcConfiguration(environment: .production, testCardPrefill: prefill).nativeTestCardPrefill)
+    }
 }

@@ -290,7 +290,7 @@ data class PcTestCardPrefill (
     return result
   }
   override fun toString(): String {
-    return "PcTestCardPrefill(cardholderName=$cardholderName, pan=$pan, expireMonth=$expireMonth, expireYear=$expireYear, cvv=$cvv, saveCard=$saveCard)"
+    return "PcTestCardPrefill(redacted)"
   }
 }
 

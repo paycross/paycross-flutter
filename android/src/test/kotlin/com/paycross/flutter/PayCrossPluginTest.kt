@@ -13,6 +13,7 @@ import com.paycross.flutter.generated.PcPending
 import com.paycross.flutter.generated.PcPrimaryButton
 import com.paycross.flutter.generated.PcShapes
 import com.paycross.flutter.generated.PcSuccess
+import com.paycross.flutter.generated.PcTestCardPrefill
 import com.paycross.flutter.generated.PcThemeMode
 import com.paycross.flutter.generated.PcTypography
 import com.paycross.sdk.PayCrossResult
@@ -25,7 +26,9 @@ import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 private const val SHEET_REQUEST_CODE = 0x5043
 
@@ -375,6 +378,30 @@ internal class PayCrossPluginTest {
         } finally {
             freeSheet(listeners)
             second.forgetConfiguration()
+        }
+    }
+
+    @Test
+    fun aTestCardPrefill_reachesTheSdkInSandboxOnly() {
+        val prefill = PcTestCardPrefill("Test", "4111111111111111", "12", "2030", "123", false)
+        for (environment in listOf(PcEnvironment.SANDBOX, PcEnvironment.PRODUCTION)) {
+            val applied = mutableListOf<PcConfiguration>()
+            plugin(mutableListOf(), applied).configure(PcConfiguration(environment = environment, testCardPrefill = prefill))
+
+            val expected = if (environment == PcEnvironment.SANDBOX) prefill else null
+            assertEquals(expected, applied.single().testCardPrefill)
+        }
+    }
+
+    @Test
+    fun theGeneratedPrefill_printsNoCardData() {
+        val prefill = PcTestCardPrefill("Test", "4111111111111111", "12", "2030", "123", false)
+        val configuration = PcConfiguration(environment = PcEnvironment.SANDBOX, testCardPrefill = prefill)
+
+        for (text in listOf(prefill.toString(), configuration.toString())) {
+            assertFalse(text.contains("4111111111111111"))
+            assertFalse(text.contains("123"))
+            assertTrue(text.contains("PcTestCardPrefill(redacted)"))
         }
     }
 

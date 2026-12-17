@@ -410,6 +410,28 @@ void main() {
       expect(host.lastConfiguration?.testCardPrefill?.pan, '4111111111111111');
     });
 
+    test('the generated prefill and configuration print no card data', () {
+      const pan = '4111111111111111';
+      final prefill = g.PcTestCardPrefill(
+        cardholderName: 'Test',
+        pan: pan,
+        expireMonth: '12',
+        expireYear: '2030',
+        cvv: '123',
+        saveCard: false,
+      );
+      final configuration = g.PcConfiguration(
+        environment: g.PcEnvironment.sandbox,
+        testCardPrefill: prefill,
+      );
+
+      for (final text in [prefill.toString(), configuration.toString()]) {
+        expect(text, isNot(contains(pan)));
+        expect(text, isNot(contains('cvv: 123')));
+        expect(text, contains('PcTestCardPrefill(redacted)'));
+      }
+    });
+
     test('a Google Pay merchant id reaches the platform', () async {
       final host = FakeHost();
       PayCross.debugHostApi = (host);

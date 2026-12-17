@@ -267,7 +267,7 @@ struct PcTestCardPrefill: Hashable, CustomStringConvertible {
   }
 
   public var description: String {
-    return "PcTestCardPrefill(cardholderName: \(String(describing: cardholderName)), pan: \(String(describing: pan)), expireMonth: \(String(describing: expireMonth)), expireYear: \(String(describing: expireYear)), cvv: \(String(describing: cvv)), saveCard: \(String(describing: saveCard)))"
+    return "PcTestCardPrefill(redacted)"
   }
 }
 

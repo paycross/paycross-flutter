@@ -124,7 +124,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
     private static func apply(_ configuration: PcConfiguration) {
         PayCrossAPI.configure(
             environment: configuration.environment.toNative(),
-            testCardPrefill: configuration.testCardPrefill?.toNative(),
+            testCardPrefill: configuration.nativeTestCardPrefill,
             applePayMerchantIdentifier: configuration.applePayMerchantId,
             appearance: configuration.appearance?.toNative()
                 // Dart sends the deprecated brand colour only when no appearance is given.
@@ -139,6 +139,10 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
 }
 
 // MARK: - Mapping
+
+extension PcConfiguration {
+    var nativeTestCardPrefill: TestCardPrefill? { environment == .sandbox ? testCardPrefill?.toNative() : nil }
+}
 
 private extension PcEnvironment {
     func toNative() -> PayCrossEnvironment {

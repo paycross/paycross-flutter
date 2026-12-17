@@ -117,8 +117,14 @@ class PayCrossPlugin internal constructor(
             // Changing the environment resets the Retrofit client, which is undefined under a live poll loop.
             throw integrationError(ERROR_BUSY, "Cannot reconfigure while a payment is in flight.")
         }
-        cached = configuration
-        applyConfiguration(configuration)
+        val effective = if (configuration.environment == PcEnvironment.PRODUCTION) {
+            // WHY: the native SDKs drop a test prefill in production, so this plugin never sends card data to a live SDK.
+            configuration.copy(testCardPrefill = null)
+        } else {
+            configuration
+        }
+        cached = effective
+        applyConfiguration(effective)
     }
 
     internal fun forgetConfiguration() {
