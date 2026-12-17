@@ -330,6 +330,37 @@ internal class PayCrossPluginTest {
     }
 
     @Test
+    fun aLaunchThatThrows_leavesThePluginFreeForTheNextCall() {
+        val launches = mutableListOf<String>()
+        val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+        var failing = true
+        val plugin = PayCrossPlugin(
+            applyConfiguration = {},
+            launchSheet = { _, token ->
+                if (failing) throw IllegalStateException("no host")
+                launches += token
+            },
+            wrapperRegistrar = { _, _ -> }
+        )
+        plugin.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+        try {
+            plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            val first = presentWith(plugin)
+            failing = false
+
+            var second: Result<PcPaymentResult>? = null
+            plugin.presentPayment("token") { second = it }
+
+            assertEquals("paycross_no_activity", first.code)
+            assertNull(second)
+            assertEquals(listOf("token"), launches)
+        } finally {
+            freeSheet(listeners)
+            plugin.forgetConfiguration()
+        }
+    }
+
+    @Test
     fun theSheetsResultAfterADetach_freesThePlugin() {
         val launches = mutableListOf<String>()
         val applied = mutableListOf<PcConfiguration>()
