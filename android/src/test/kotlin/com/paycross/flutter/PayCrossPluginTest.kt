@@ -20,10 +20,14 @@ import com.paycross.sdk.PendingReason
 import com.paycross.sdk.Recovery
 import com.paycross.sdk.ThemeMode
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.PluginRegistry
 import java.lang.reflect.Proxy
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+
+private const val SHEET_REQUEST_CODE = 0x5043
 
 internal class PayCrossPluginTest {
 
@@ -292,6 +296,101 @@ internal class PayCrossPluginTest {
         }
     }
 
+    @Test
+    fun aSheetLeftOpenByADestroyedActivity_keepsEveryEngineBusy() {
+        val launches = mutableListOf<String>()
+        val applied = mutableListOf<PcConfiguration>()
+        val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+        val first = plugin(launches, applied)
+        val second = plugin(launches, applied)
+        var firstResult: Result<PcPaymentResult>? = null
+        try {
+            first.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            first.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            first.presentPayment("token") { firstResult = it }
+            first.onDetachedFromActivity()
+            second.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+
+            assertEquals("paycross_result_unknown", errorCode(firstResult))
+            assertEquals("paycross_busy", presentWith(second).code)
+            assertEquals(
+                "paycross_busy",
+                assertFailsWith<FlutterError> {
+                    second.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+                }.code
+            )
+            assertEquals(1, launches.size)
+        } finally {
+            freeSheet(listeners)
+            first.forgetConfiguration()
+        }
+    }
+
+    @Test
+    fun theSheetsResultAfterADetach_freesThePlugin() {
+        val launches = mutableListOf<String>()
+        val applied = mutableListOf<PcConfiguration>()
+        val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+        val first = plugin(launches, applied)
+        val second = plugin(launches, applied)
+        var secondResult: Result<PcPaymentResult>? = null
+        try {
+            first.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            first.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            first.presentPayment("token") { }
+            first.onDetachedFromActivity()
+            second.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            listeners.last().onActivityResult(SHEET_REQUEST_CODE, Activity.RESULT_CANCELED, null)
+
+            second.presentPayment("token") { secondResult = it }
+
+            assertEquals(2, launches.size)
+            assertNull(secondResult)
+        } finally {
+            freeSheet(listeners)
+            second.forgetConfiguration()
+        }
+    }
+
+    @Test
+    fun aFinishingHost_freesThePluginAtDetach() {
+        val launches = mutableListOf<String>()
+        val applied = mutableListOf<PcConfiguration>()
+        val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+        val first = plugin(launches, applied)
+        val second = plugin(launches, applied)
+        var firstResult: Result<PcPaymentResult>? = null
+        var secondResult: Result<PcPaymentResult>? = null
+        try {
+            first.onAttachedToActivity(bindingTo(detachedActivity(finishing = true), listeners))
+            first.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            first.presentPayment("token") { firstResult = it }
+            first.onDetachedFromActivity()
+            second.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            second.presentPayment("token") { secondResult = it }
+
+            assertEquals("paycross_result_unknown", errorCode(firstResult))
+            assertEquals(2, launches.size)
+            assertNull(secondResult)
+        } finally {
+            freeSheet(listeners)
+            second.forgetConfiguration()
+        }
+    }
+
+    private fun plugin(launches: MutableList<String>, applied: MutableList<PcConfiguration>) = PayCrossPlugin(
+        applyConfiguration = { applied += it },
+        launchSheet = { _, token -> launches += token },
+        wrapperRegistrar = { _, _ -> }
+    )
+
+    private fun errorCode(result: Result<PcPaymentResult>?): String? =
+        (requireNotNull(result) { "the callback was never invoked" }.exceptionOrNull() as? FlutterError)?.code
+
+    private fun freeSheet(listeners: List<PluginRegistry.ActivityResultListener>) {
+        listeners.forEach { it.onActivityResult(SHEET_REQUEST_CODE, Activity.RESULT_CANCELED, null) }
+    }
+
     private fun presentWith(plugin: PayCrossPlugin): FlutterError {
         var result: Result<PcPaymentResult>? = null
         plugin.presentPayment("token") { result = it }
@@ -302,18 +401,35 @@ internal class PayCrossPluginTest {
     }
 
     // The unit-test android.jar cannot run Activity's constructor, so the instance is allocated without it.
-    private fun detachedActivity(): Activity {
+    private fun detachedActivity(finishing: Boolean = false): HostActivity {
         val unsafeClass = Class.forName("sun.misc.Unsafe")
         val field = unsafeClass.getDeclaredField("theUnsafe")
         field.isAccessible = true
         val unsafe = field.get(null)
         val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
-        return allocate.invoke(unsafe, Activity::class.java) as Activity
+        val host = allocate.invoke(unsafe, HostActivity::class.java) as HostActivity
+        host.finishing = finishing
+        return host
     }
 
-    private fun bindingTo(activity: Activity): ActivityPluginBinding =
+    private fun bindingTo(
+        activity: Activity,
+        listeners: MutableList<PluginRegistry.ActivityResultListener> = mutableListOf()
+    ): ActivityPluginBinding =
         Proxy.newProxyInstance(
             ActivityPluginBinding::class.java.classLoader,
             arrayOf(ActivityPluginBinding::class.java)
-        ) { _, method, _ -> if (method.name == "getActivity") activity else null } as ActivityPluginBinding
+        ) { _, method, args ->
+            when (method.name) {
+                "getActivity" -> activity
+                "addActivityResultListener" -> listeners.add(args[0] as PluginRegistry.ActivityResultListener)
+                else -> null
+            }
+        } as ActivityPluginBinding
+
+    private class HostActivity : Activity() {
+        var finishing = false
+
+        override fun isFinishing() = finishing
+    }
 }

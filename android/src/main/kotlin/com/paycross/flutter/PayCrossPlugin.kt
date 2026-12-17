@@ -43,6 +43,9 @@ import io.flutter.plugin.common.PluginRegistry
 /** Flutter plugin that bridges the Dart API onto the native Android SDK. */
 class PayCrossPlugin internal constructor(
     private val applyConfiguration: (PcConfiguration) -> Unit = ::initNativeSdk,
+    private val launchSheet: (Activity, String) -> Unit = { activity, token ->
+        activity.startActivityForResult(PayCrossContract().createIntent(activity, token), REQUEST_CODE)
+    },
     private val wrapperRegistrar: (name: String, version: String) -> Unit
 ) : FlutterPlugin, ActivityAware, PayCrossHostApi {
 
@@ -82,7 +85,9 @@ class PayCrossPlugin internal constructor(
     override fun onDetachedFromActivityForConfigChanges() = detach()
 
     override fun onDetachedFromActivity() {
+        val finishing = binding?.activity?.isFinishing == true
         detach()
+        if (finishing) clearSheetOpen()
         finishPending(
             Result.failure(
                 integrationError(
@@ -108,7 +113,7 @@ class PayCrossPlugin internal constructor(
 
     override fun configure(configuration: PcConfiguration) {
         wrapperRegistrar("Flutter", PLUGIN_VERSION)
-        if (pending != null) {
+        if (synchronized(LOCK) { sheetOpen }) {
             // Changing the environment resets the Retrofit client, which is undefined under a live poll loop.
             throw integrationError(ERROR_BUSY, "Cannot reconfigure while a payment is in flight.")
         }
@@ -149,11 +154,12 @@ class PayCrossPlugin internal constructor(
 
         // The latch is process-wide because Flutter engines share one Activity task.
         synchronized(LOCK) {
-            if (pending != null) {
+            if (sheetOpen) {
                 return callback(
                     Result.failure(integrationError(ERROR_BUSY, "A payment is already in flight."))
                 )
             }
+            sheetOpen = true
             pending = callback
         }
 
@@ -161,7 +167,7 @@ class PayCrossPlugin internal constructor(
         try {
             applyConfiguration(configuration)
         } catch (e: Throwable) {
-            return finishPending(
+            return finishSheet(
                 Result.failure(
                     integrationError(ERROR_NOT_CONFIGURED, "Could not apply the configuration: ${e.message}.")
                 )
@@ -169,10 +175,9 @@ class PayCrossPlugin internal constructor(
         }
 
         try {
-            val intent = PayCrossContract().createIntent(activity, sessionToken)
-            activity.startActivityForResult(intent, REQUEST_CODE)
+            launchSheet(activity, sessionToken)
         } catch (e: Throwable) {
-            finishPending(
+            finishSheet(
                 Result.failure(
                     integrationError(
                         ERROR_NO_ACTIVITY,
@@ -187,6 +192,7 @@ class PayCrossPlugin internal constructor(
     // MARK: - Result plumbing
 
     private fun deliver(resultCode: Int, data: Intent?) {
+        clearSheetOpen()
         // parseResult reads a lost payload as Cancelled, so the payload is checked first.
         val lost = resultCode == Activity.RESULT_OK && data?.hasExtra(EXTRA_RESULT) != true
         if (lost) {
@@ -217,6 +223,15 @@ class PayCrossPlugin internal constructor(
         callback(result)
     }
 
+    private fun finishSheet(result: Result<PcPaymentResult>) {
+        clearSheetOpen()
+        finishPending(result)
+    }
+
+    private fun clearSheetOpen() {
+        synchronized(LOCK) { sheetOpen = false }
+    }
+
     private companion object {
         // Not 0, because the host Activity's own result codes share this space.
         const val REQUEST_CODE = 0x5043
@@ -234,6 +249,7 @@ class PayCrossPlugin internal constructor(
         val LOCK = Any()
 
         var pending: ((Result<PcPaymentResult>) -> Unit)? = null
+        var sheetOpen = false
         var cached: PcConfiguration? = null
 
         // FlutterError is what Pigeon forwards to Dart with the code intact.
