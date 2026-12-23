@@ -19,6 +19,7 @@
 * The test card prefill is dropped by both plugins outside sandbox, and the generated Pigeon classes no longer print its card number or CVV.
 * On Android, a Flutter engine or host Activity that goes away no longer ends a payment call made by another engine.
 * The documented payment outcomes, including an unknown outcome reported as pending, come with the next native SDK releases.
+* `presentPayment` takes an optional `onFailedAttempt` callback for each failed attempt while the sheet stays open. It needs the next native SDK releases.
 
 ## 0.9.0
 

@@ -2,6 +2,8 @@ package com.paycross.flutter
 
 import android.app.Activity
 import com.paycross.flutter.generated.FlutterError
+import com.paycross.flutter.generated.PayCrossFlutterApi
+import com.paycross.flutter.generated.PcFailedAttempt
 import com.paycross.flutter.generated.PcAppearance
 import com.paycross.flutter.generated.PcCancelled
 import com.paycross.flutter.generated.PcColors
@@ -16,6 +18,8 @@ import com.paycross.flutter.generated.PcSuccess
 import com.paycross.flutter.generated.PcTestCardPrefill
 import com.paycross.flutter.generated.PcThemeMode
 import com.paycross.flutter.generated.PcTypography
+import com.paycross.sdk.PayCrossFailedAttempt
+import com.paycross.sdk.PayCrossFailedAttemptListener
 import com.paycross.sdk.PayCrossResult
 import com.paycross.sdk.PendingReason
 import com.paycross.sdk.Recovery
@@ -25,6 +29,7 @@ import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.PluginRegistry
 import java.lang.reflect.Proxy
+import java.nio.ByteBuffer
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -489,6 +494,105 @@ internal class PayCrossPluginTest {
         }
     }
 
+    @Test
+    fun forwardsANativeAttemptWithTheServersWord() {
+        val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+        val sent = mutableListOf<Pair<String, ByteBuffer>>()
+        var captured: PayCrossFailedAttemptListener? = null
+        val plugin = PayCrossPlugin(
+            applyConfiguration = {},
+            launchSheet = { _, _ -> },
+            subscribe = { _, listener ->
+                captured = listener
+                val stop: () -> Unit = {}
+                stop
+            },
+            wrapperRegistrar = { _, _ -> }
+        )
+        plugin.onAttachedToEngine(engineBinding { channel, message -> sent += channel to message })
+        plugin.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+        try {
+            plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            plugin.presentPayment("token") {}
+
+            requireNotNull(captured).onFailedAttempt(
+                PayCrossFailedAttempt("tx-1", Recovery.UNRECOGNIZED, "issuer_wants_a_phone_call")
+            )
+
+            val (channel, message) = sent.single()
+            assertTrue(channel.contains("PayCrossFlutterApi.onFailedAttempt"))
+            message.rewind()
+            val arguments = PayCrossFlutterApi.codec.decodeMessage(message) as List<*>
+            val attempt = arguments.single() as PcFailedAttempt
+            assertEquals("tx-1", attempt.transactionId)
+            assertEquals("issuer_wants_a_phone_call", attempt.recovery)
+        } finally {
+            freeSheet(listeners)
+            plugin.forgetConfiguration()
+        }
+    }
+
+    @Test
+    fun unsubscribesWhenTheSheetAnswers() {
+        for (launchThrows in listOf(false, true)) {
+            val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+            var unsubscribed = 0
+            val plugin = PayCrossPlugin(
+                applyConfiguration = {},
+                launchSheet = { _, _ -> if (launchThrows) throw IllegalStateException("no host") },
+                subscribe = { _, _ ->
+                    val stop: () -> Unit = { unsubscribed++ }
+                    stop
+                },
+                wrapperRegistrar = { _, _ -> }
+            )
+            plugin.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            try {
+                plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+                plugin.presentPayment("token") {}
+                freeSheet(listeners)
+
+                assertEquals(1, unsubscribed)
+            } finally {
+                freeSheet(listeners)
+                plugin.forgetConfiguration()
+            }
+        }
+    }
+
+    @Test
+    fun resubscribesOnTheRecreatedActivity() {
+        val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+        val log = mutableListOf<Pair<String, Activity>>()
+        val first = detachedActivity()
+        val second = detachedActivity()
+        val plugin = PayCrossPlugin(
+            applyConfiguration = {},
+            launchSheet = { _, _ -> },
+            subscribe = { activity, _ ->
+                log += "subscribe" to activity
+                val stop: () -> Unit = { log += "unsubscribe" to activity }
+                stop
+            },
+            wrapperRegistrar = { _, _ -> }
+        )
+        plugin.onAttachedToActivity(bindingTo(first, listeners))
+        try {
+            plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            plugin.presentPayment("token") {}
+            plugin.onDetachedFromActivityForConfigChanges()
+            plugin.onReattachedToActivityForConfigChanges(bindingTo(second, listeners))
+
+            assertEquals(
+                listOf("subscribe" to first, "unsubscribe" to first, "subscribe" to second),
+                log.toList<Pair<String, Activity>>()
+            )
+        } finally {
+            freeSheet(listeners)
+            plugin.forgetConfiguration()
+        }
+    }
+
     private fun plugin(launches: MutableList<String>, applied: MutableList<PcConfiguration>) = PayCrossPlugin(
         applyConfiguration = { applied += it },
         launchSheet = { _, token -> launches += token },
@@ -519,7 +623,9 @@ internal class PayCrossPluginTest {
     }
 
     // WHY: the binding's constructor wants a whole engine, and a detach reads only its messenger.
-    private fun engineBinding(): FlutterPlugin.FlutterPluginBinding {
+    private fun engineBinding(
+        onSend: (String, ByteBuffer) -> Unit = { _, _ -> }
+    ): FlutterPlugin.FlutterPluginBinding {
         val binding = allocate(FlutterPlugin.FlutterPluginBinding::class.java)
         val messenger = FlutterPlugin.FlutterPluginBinding::class.java.getDeclaredField("binaryMessenger")
         messenger.isAccessible = true
@@ -528,7 +634,10 @@ internal class PayCrossPluginTest {
             Proxy.newProxyInstance(
                 BinaryMessenger::class.java.classLoader,
                 arrayOf(BinaryMessenger::class.java)
-            ) { _, _, _ -> null }
+            ) { _, method, args ->
+                if (method.name == "send") onSend(args[0] as String, args[1] as ByteBuffer)
+                null
+            }
         )
         return binding
     }

@@ -2,7 +2,10 @@ package com.paycross.flutter
 
 import android.app.Activity
 import android.content.Intent
+import androidx.lifecycle.LifecycleOwner
+import com.paycross.flutter.generated.PayCrossFlutterApi
 import com.paycross.flutter.generated.PayCrossHostApi
+import com.paycross.flutter.generated.PcFailedAttempt
 import com.paycross.flutter.generated.FlutterError
 import com.paycross.flutter.generated.PcAmount
 import com.paycross.flutter.generated.PcAppearance
@@ -25,6 +28,8 @@ import com.paycross.sdk.PayCrossAppearance
 import com.paycross.sdk.PayCrossColors
 import com.paycross.sdk.PayCrossContract
 import com.paycross.sdk.PayCrossEnvironment
+import com.paycross.sdk.PayCrossFailedAttempt
+import com.paycross.sdk.PayCrossFailedAttemptListener
 import com.paycross.sdk.PayCrossPrimaryButton
 import com.paycross.sdk.PayCrossResult
 import com.paycross.sdk.PayCrossShapes
@@ -46,12 +51,14 @@ class PayCrossPlugin internal constructor(
     private val launchSheet: (Activity, String) -> Unit = { activity, token ->
         activity.startActivityForResult(PayCrossContract().createIntent(activity, token), REQUEST_CODE)
     },
+    private val subscribe: (Activity, PayCrossFailedAttemptListener) -> (() -> Unit) = ::subscribeToNativeSdk,
     private val wrapperRegistrar: (name: String, version: String) -> Unit
 ) : FlutterPlugin, ActivityAware, PayCrossHostApi {
 
     constructor() : this(wrapperRegistrar = ::registerWithNativeSdk)
 
     private var binding: ActivityPluginBinding? = null
+    private var flutterApi: PayCrossFlutterApi? = null
 
     private val resultListener = PluginRegistry.ActivityResultListener { requestCode, resultCode, data ->
         if (requestCode != REQUEST_CODE) return@ActivityResultListener false
@@ -61,10 +68,12 @@ class PayCrossPlugin internal constructor(
 
     override fun onAttachedToEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         PayCrossHostApi.setUp(flutterPluginBinding.binaryMessenger, this)
+        flutterApi = PayCrossFlutterApi(flutterPluginBinding.binaryMessenger)
     }
 
     override fun onDetachedFromEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         PayCrossHostApi.setUp(flutterPluginBinding.binaryMessenger, null)
+        flutterApi = null
         if (anotherOwnsPending()) return
         finishPending(
             Result.failure(
@@ -104,6 +113,10 @@ class PayCrossPlugin internal constructor(
     private fun attach(b: ActivityPluginBinding) {
         binding = b
         b.addActivityResultListener(resultListener)
+        if (synchronized(LOCK) { pending != null && owner === this }) {
+            stopListening()
+            startListening(b.activity)
+        }
     }
 
     private fun detach() {
@@ -171,6 +184,7 @@ class PayCrossPlugin internal constructor(
             pending = callback
             owner = this
         }
+        startListening(activity)
 
         // Re-applied on every call, because a hot restart resets the SDK's process state.
         try {
@@ -226,13 +240,32 @@ class PayCrossPlugin internal constructor(
     }
 
     private fun finishPending(result: Result<PcPaymentResult>) {
+        var stop: (() -> Unit)? = null
         val callback = synchronized(LOCK) {
             pending.also {
                 pending = null
                 owner = null
+                stop = unsubscribe
+                unsubscribe = null
             }
         } ?: return
+        stop?.invoke()
         callback(result)
+    }
+
+    private fun startListening(activity: Activity) {
+        val stop = subscribe(activity, PayCrossFailedAttemptListener { forward(it) })
+        synchronized(LOCK) { unsubscribe = stop }
+    }
+
+    private fun stopListening() {
+        val stop = synchronized(LOCK) { unsubscribe.also { unsubscribe = null } }
+        stop?.invoke()
+    }
+
+    private fun forward(attempt: PayCrossFailedAttempt) {
+        val word = attempt.recoveryRaw ?: attempt.recovery.toApiValue()
+        flutterApi?.onFailedAttempt(PcFailedAttempt(attempt.transactionId, word)) {}
     }
 
     private fun anotherOwnsPending() = synchronized(LOCK) { pending != null && owner !== this }
@@ -264,6 +297,7 @@ class PayCrossPlugin internal constructor(
 
         var pending: ((Result<PcPaymentResult>) -> Unit)? = null
         var owner: PayCrossPlugin? = null
+        var unsubscribe: (() -> Unit)? = null
         var sheetOpen = false
         var cached: PcConfiguration? = null
 
@@ -275,6 +309,12 @@ class PayCrossPlugin internal constructor(
 @OptIn(PayCrossWrapperApi::class)
 private fun registerWithNativeSdk(name: String, version: String) {
     PayCross.registerWrapper(name, version)
+}
+
+private fun subscribeToNativeSdk(activity: Activity, listener: PayCrossFailedAttemptListener): () -> Unit {
+    val lifecycleOwner = activity as? LifecycleOwner ?: return {}
+    PayCross.addFailedAttemptListener(lifecycleOwner, listener)
+    return { PayCross.removeFailedAttemptListener(listener) }
 }
 
 private fun initNativeSdk(configuration: PcConfiguration) {

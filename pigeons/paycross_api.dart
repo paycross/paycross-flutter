@@ -316,3 +316,15 @@ abstract class PayCrossHostApi {
   @async
   PcPaymentResult presentPayment(String sessionToken);
 }
+
+class PcFailedAttempt {
+  PcFailedAttempt({this.transactionId, required this.recovery});
+
+  String? transactionId;
+  String recovery;
+}
+
+@FlutterApi()
+abstract class PayCrossFlutterApi {
+  void onFailedAttempt(PcFailedAttempt attempt);
+}

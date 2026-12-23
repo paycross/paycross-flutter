@@ -17,6 +17,7 @@ export 'src/appearance.dart'
         PayCrossTypography;
 export 'src/environment.dart' show PayCrossEnvironment;
 export 'src/errors.dart' show PayCrossErrorCode, PayCrossIntegrationError;
+export 'src/failed_attempt.dart' show PayCrossFailedAttempt;
 export 'src/paycross.dart' show PayCross;
 export 'src/recovery.dart'
     show

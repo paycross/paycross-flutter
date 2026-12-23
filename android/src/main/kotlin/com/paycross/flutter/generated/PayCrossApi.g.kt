@@ -15,6 +15,9 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 private object PayCrossApiPigeonUtils {
 
+  fun createConnectionError(channelName: String): FlutterError {
+    return FlutterError("channel-error",  "Unable to establish connection on channel: '$channelName'.", "")  }
+
   fun wrapResult(result: Any?): List<Any?> {
     return listOf(result)
   }
@@ -1002,6 +1005,47 @@ data class PcPending (
     return "PcPending(transactionId=$transactionId, reason=$reason)"
   }
 }
+
+/** Generated class from Pigeon that represents data sent in messages. */
+data class PcFailedAttempt (
+  val transactionId: String? = null,
+  val recovery: String
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): PcFailedAttempt {
+      val transactionId = pigeonVar_list[0] as String?
+      val recovery = pigeonVar_list[1] as String
+      return PcFailedAttempt(transactionId, recovery)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      transactionId,
+      recovery,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as PcFailedAttempt
+    return PayCrossApiPigeonUtils.deepEquals(this.transactionId, other.transactionId) && PayCrossApiPigeonUtils.deepEquals(this.recovery, other.recovery)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + PayCrossApiPigeonUtils.deepHash(this.transactionId)
+    result = 31 * result + PayCrossApiPigeonUtils.deepHash(this.recovery)
+    return result
+  }
+  override fun toString(): String {
+    return "PcFailedAttempt(transactionId=$transactionId, recovery=$recovery)"
+  }
+}
 private open class PayCrossApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -1080,6 +1124,11 @@ private open class PayCrossApiPigeonCodec : StandardMessageCodec() {
           PcPending.fromList(it)
         }
       }
+      144.toByte() -> {
+        return (readValue(buffer) as? List<Any?>)?.let {
+          PcFailedAttempt.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -1143,6 +1192,10 @@ private open class PayCrossApiPigeonCodec : StandardMessageCodec() {
       }
       is PcPending -> {
         stream.write(143)
+        writeValue(stream, value.toList())
+      }
+      is PcFailedAttempt -> {
+        stream.write(144)
         writeValue(stream, value.toList())
       }
       else -> super.writeValue(stream, value)
@@ -1235,6 +1288,32 @@ interface PayCrossHostApi {
           channel.setMessageHandler(null)
         }
       }
+    }
+  }
+}
+/** Generated class from Pigeon that represents Flutter messages that can be called from Kotlin. */
+class PayCrossFlutterApi(private val binaryMessenger: BinaryMessenger, private val messageChannelSuffix: String = "") {
+  companion object {
+    /** The codec used by PayCrossFlutterApi. */
+    val codec: MessageCodec<Any?> by lazy {
+      PayCrossApiPigeonCodec()
+    }
+  }
+  fun onFailedAttempt(attemptArg: PcFailedAttempt, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.paycross_flutter.PayCrossFlutterApi.onFailedAttempt$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(attemptArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(PayCrossApiPigeonUtils.createConnectionError(channelName)))
+      } 
     }
   }
 }

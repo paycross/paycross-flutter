@@ -90,6 +90,30 @@ server when the app starts again.
 
 Reporting an unknown outcome as pending and opening bank apps from 3-D Secure need the native SDK releases after Android 0.9.2 and iOS 0.9.1.
 
+## Failed attempts
+
+Pass `onFailedAttempt` to hear about each failed payment attempt while
+`presentPayment` is still running:
+
+```dart
+final result = await PayCross.presentPayment(
+  sessionToken,
+  onFailedAttempt: (attempt) =>
+      log('attempt failed: ${attempt.transactionId}, ${attempt.recovery}'),
+);
+```
+
+`onFailedAttempt` is called for each payment attempt that fails while the sheet
+is open. It is not the outcome of the payment: the returned result and your
+server's webhook decide. Do not fulfil or cancel an order, or create a new
+session, from it. An unanswered Pay is not reported.
+
+The webhook is the source of truth.
+
+Attempts are not delivered after the app or engine is gone. On Android, a host
+`Activity` that is not a `LifecycleOwner` hears none (`FlutterActivity` and
+`FlutterFragmentActivity` are).
+
 ## Accessibility and device data
 
 The payment sheet is native, so its accessibility and the data it sends come

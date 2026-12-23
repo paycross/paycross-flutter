@@ -6,15 +6,20 @@ import UIKit
 
 /// Flutter plugin that bridges the Dart API onto the native iOS SDK.
 public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
+    private var flutterApi: PayCrossFlutterApi?
+
     public static func register(with registrar: FlutterPluginRegistrar) {
+        let plugin = PayCrossPlugin()
+        plugin.flutterApi = PayCrossFlutterApi(binaryMessenger: registrar.messenger())
         PayCrossHostApiSetup.setUp(
             binaryMessenger: registrar.messenger(),
-            api: PayCrossPlugin()
+            api: plugin
         )
     }
 
     public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
         PayCrossHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: nil)
+        flutterApi = nil
         Self.finishPending(.failure(Self.error(
             Self.errorResultUnknown,
             "The Flutter engine detached while a payment was in flight. "
@@ -75,7 +80,16 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
             // PaymentSheet.present traps in debug without a configuration, so it is re-applied on every call.
             Self.apply(configuration)
 
-            let result = await PaymentSheet(sessionToken: sessionToken).present(from: presenter)
+            let sheet = PaymentSheet(sessionToken: sessionToken)
+            sheet.onFailedAttempt = { [weak self] attempt in
+                self?.flutterApi?.onFailedAttempt(
+                    attempt: PcFailedAttempt(
+                        transactionId: attempt.transactionID,
+                        recovery: attempt.recovery.apiValue
+                    )
+                ) { _ in }
+            }
+            let result = await sheet.present(from: presenter)
             Self.finishPending(.success(result.toPigeon()))
         }
     }
