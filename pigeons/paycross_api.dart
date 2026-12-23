@@ -1,4 +1,4 @@
-// Regenerate: dart run pigeon --input pigeons/paycross_api.dart && dart format lib/src/generated. Pin pigeon exactly.
+// Regenerate: dart run pigeon --input pigeons/paycross_api.dart && dart run tool/redact_pigeon.dart && dart format lib/src/generated. Pin pigeon exactly.
 import 'package:pigeon/pigeon.dart';
 
 @ConfigurePigeon(
@@ -315,4 +315,16 @@ abstract class PayCrossHostApi {
   /// live payment that may still charge the card.
   @async
   PcPaymentResult presentPayment(String sessionToken);
+}
+
+class PcFailedAttempt {
+  PcFailedAttempt({this.transactionId, required this.recovery});
+
+  String? transactionId;
+  String recovery;
+}
+
+@FlutterApi()
+abstract class PayCrossFlutterApi {
+  void onFailedAttempt(PcFailedAttempt attempt);
 }

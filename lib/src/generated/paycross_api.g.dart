@@ -34,6 +34,20 @@ Object? _extractReplyValueOrThrow(
   return replyList.firstOrNull;
 }
 
+List<Object?> wrapResponse({
+  Object? result,
+  PlatformException? error,
+  bool empty = false,
+}) {
+  if (empty) {
+    return <Object?>[];
+  }
+  if (error == null) {
+    return <Object?>[result];
+  }
+  return <Object?>[error.code, error.message, error.details];
+}
+
 bool _deepEquals(Object? a, Object? b) {
   if (identical(a, b)) {
     return true;
@@ -188,7 +202,7 @@ class PcTestCardPrefill {
 
   @override
   String toString() {
-    return 'PcTestCardPrefill(cardholderName: $cardholderName, pan: $pan, expireMonth: $expireMonth, expireYear: $expireYear, cvv: $cvv, saveCard: $saveCard)';
+    return 'PcTestCardPrefill(redacted)';
   }
 }
 
@@ -974,6 +988,52 @@ class PcPending extends PcPaymentResult {
   }
 }
 
+class PcFailedAttempt {
+  PcFailedAttempt({this.transactionId, required this.recovery});
+
+  String? transactionId;
+
+  String recovery;
+
+  List<Object?> _toList() {
+    return <Object?>[transactionId, recovery];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static PcFailedAttempt decode(Object result) {
+    result as List<Object?>;
+    return PcFailedAttempt(
+      transactionId: result[0] as String?,
+      recovery: result[1]! as String,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! PcFailedAttempt || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(transactionId, other.transactionId) &&
+        _deepEquals(recovery, other.recovery);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'PcFailedAttempt(transactionId: $transactionId, recovery: $recovery)';
+  }
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -1026,6 +1086,9 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is PcPending) {
       buffer.putUint8(143);
       writeValue(buffer, value.encode());
+    } else if (value is PcFailedAttempt) {
+      buffer.putUint8(144);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -1066,6 +1129,8 @@ class _PigeonCodec extends StandardMessageCodec {
         return PcCancelled.decode(readValue(buffer)!);
       case 143:
         return PcPending.decode(readValue(buffer)!);
+      case 144:
+        return PcFailedAttempt.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -1159,5 +1224,46 @@ class PayCrossHostApi {
       isNullValid: false,
     );
     return pigeonVar_replyValue! as PcPaymentResult;
+  }
+}
+
+abstract class PayCrossFlutterApi {
+  static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
+
+  void onFailedAttempt(PcFailedAttempt attempt);
+
+  static void setUp(
+    PayCrossFlutterApi? api, {
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) {
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty
+        ? '.$messageChannelSuffix'
+        : '';
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+        'dev.flutter.pigeon.paycross_flutter.PayCrossFlutterApi.onFailedAttempt$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final PcFailedAttempt arg_attempt = args[0]! as PcFailedAttempt;
+          try {
+            api.onFailedAttempt(arg_attempt);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
+          }
+        });
+      }
+    }
   }
 }

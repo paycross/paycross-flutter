@@ -90,4 +90,50 @@ class RunnerTests: XCTestCase {
         XCTAssertEqual((pigeon as? PcFailure)?.recovery, "verify_before_retry")
         XCTAssertEqual((pigeon as? PcFailure)?.transactionId, "tx-1")
     }
+
+    func testThePluginStaysBusyUntilTheSheetEndsEvenAfterItsResultIsTaken() {
+        let state = PluginState()
+        XCTAssertTrue(state.beginPresenting { _ in })
+
+        XCTAssertNotNil(state.takePending())
+
+        XCTAssertTrue(state.isPresenting)
+        XCTAssertFalse(state.beginPresenting { _ in })
+
+        state.endPresenting()
+
+        XCTAssertFalse(state.isPresenting)
+        XCTAssertTrue(state.beginPresenting { _ in })
+    }
+
+    func testTheGeneratedPrefillPrintsNoCardData() {
+        let prefill = PcTestCardPrefill(
+            cardholderName: "Test",
+            pan: "4111111111111111",
+            expireMonth: "12",
+            expireYear: "2030",
+            cvv: "123",
+            saveCard: false
+        )
+        let configuration = PcConfiguration(environment: .sandbox, testCardPrefill: prefill)
+
+        for text in [String(describing: prefill), String(describing: configuration)] {
+            XCTAssertFalse(text.contains("4111111111111111"))
+            XCTAssertTrue(text.contains("PcTestCardPrefill(redacted)"))
+        }
+    }
+
+    func testATestCardPrefillReachesTheSdkInSandboxOnly() {
+        let prefill = PcTestCardPrefill(
+            cardholderName: "Test",
+            pan: "4111111111111111",
+            expireMonth: "12",
+            expireYear: "2030",
+            cvv: "123",
+            saveCard: false
+        )
+
+        XCTAssertNotNil(PcConfiguration(environment: .sandbox, testCardPrefill: prefill).nativeTestCardPrefill)
+        XCTAssertNil(PcConfiguration(environment: .production, testCardPrefill: prefill).nativeTestCardPrefill)
+    }
 }

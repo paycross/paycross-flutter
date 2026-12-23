@@ -127,6 +127,14 @@ comes back as `result:failure:do_not_retry:<txn>` directly.** The label's
 recovery token is the server's own `failure.recovery` string, which is what
 makes the comparison in this table a direct one.
 
+With paycross-android 0.10.0 and PayCross 0.10.0, a cancel is
+`result:cancelled` only when nothing may have been paid: a Pay that got no
+answer, or a cancelled 3-D Secure whose status cannot be read or is not yet
+final, is reported as pending instead. The cells here were recorded before that.
+A token past `exp` at open is likewise reported as pending instead of
+`result:failure:restart:`, so it is no longer label-identical to the malformed
+token.
+
 ### The caveat on that comparison, and it is not symmetric
 
 Read from source, not measured — the sandbox only ever emits recoveries both
@@ -210,6 +218,10 @@ Two Android contracts worth stating because they are counter-intuitive
   it. The cell rotates *after* submit for that reason.
 * `dont_keep_activities` is **inert** on this emulator, so the plugin's detach
   path is still unmeasured.
+* When the host Activity is destroyed and the engine survives, the plugin
+  answers pending `result_lost`. With a plain `FlutterActivity` the engine is
+  destroyed too and the call never returns: check your server when the app
+  starts again.
 
 ## Saved cards
 

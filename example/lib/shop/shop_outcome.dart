@@ -7,6 +7,9 @@ const String shopCancelledMessage = 'Payment cancelled.';
 const String shopDeclinedMessage =
     'Your card was declined. Please try another card.';
 
+const String shopFinalDeclineMessage =
+    'Your card was declined and this order cannot be paid for again.';
+
 const String shopTryAgainMessage =
     'The payment could not be completed. Please try again.';
 
@@ -28,10 +31,15 @@ String shopOutcomeMessage(PresentedRun run) => switch (run.result) {
   PayCrossSuccess() || null => shopWentWrongMessage,
 };
 
-bool shopMayPayAgain(PresentedRun run) => run.result is! PayCrossPending;
+bool shopMayPayAgain(PresentedRun run) => switch (run.result) {
+  PayCrossPending() => false,
+  PayCrossFailure(recovery: RecoveryDoNotRetry()) => false,
+  _ => true,
+};
 
 String _refusalMessage(PayCrossRecovery recovery) => switch (recovery) {
-  RecoveryChangeMethod() || RecoveryDoNotRetry() => shopDeclinedMessage,
+  RecoveryChangeMethod() => shopDeclinedMessage,
+  RecoveryDoNotRetry() => shopFinalDeclineMessage,
   RecoveryRetry() || RecoveryRestart() => shopTryAgainMessage,
   RecoveryContactSupport() => shopContactUsMessage,
   RecoveryVerifyBeforeRetry() => shopUnresolvedMessage,

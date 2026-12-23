@@ -12,6 +12,7 @@ class FakeHost extends g.PayCrossHostApi {
   g.PcConfiguration? lastConfiguration;
   String? lastToken;
   int presentCalls = 0;
+  Future<void> Function()? beforeReturn;
 
   @override
   Future<void> configure(g.PcConfiguration configuration) async {
@@ -26,10 +27,23 @@ class FakeHost extends g.PayCrossHostApi {
   Future<g.PcPaymentResult> presentPayment(String sessionToken) async {
     presentCalls++;
     lastToken = sessionToken;
+    await beforeReturn?.call();
     if (error != null) throw error!;
     return result!;
   }
 }
+
+Future<void> _pushFailedAttempt(
+  String? transactionId,
+  String recovery,
+) => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+    .handlePlatformMessage(
+      'dev.flutter.pigeon.paycross_flutter.PayCrossFlutterApi.onFailedAttempt',
+      g.PayCrossFlutterApi.pigeonChannelCodec.encodeMessage(<Object?>[
+        g.PcFailedAttempt(transactionId: transactionId, recovery: recovery),
+      ]),
+      (_) {},
+    );
 
 g.PcAmount _amount([int minor = 1250, String code = 'EUR']) =>
     g.PcAmount(minorUnits: minor, currencyCode: code);
@@ -306,6 +320,75 @@ void main() {
     });
   });
 
+  group('failed attempts', () {
+    test('reports each failed attempt before the result', () async {
+      PayCross.debugHostApi = FakeHost(result: g.PcCancelled())
+        ..beforeReturn = () async {
+          await _pushFailedAttempt('tx-1', 'change_method');
+          await _pushFailedAttempt(null, 'retry');
+        };
+      final heard = <PayCrossFailedAttempt>[];
+
+      final result = await PayCross.presentPayment(
+        'token',
+        onFailedAttempt: heard.add,
+      );
+
+      expect(result, isA<PayCrossCancelled>());
+      expect(heard.map((a) => a.transactionId), ['tx-1', null]);
+      expect(heard.map((a) => a.recovery), [
+        PayCrossRecovery.fromApiValue('change_method'),
+        PayCrossRecovery.fromApiValue('retry'),
+      ]);
+    });
+
+    test('keeps a recovery word it does not know', () async {
+      PayCross.debugHostApi = FakeHost(result: g.PcCancelled())
+        ..beforeReturn = () => _pushFailedAttempt('tx-1', 'later_thing');
+      final heard = <PayCrossFailedAttempt>[];
+
+      await PayCross.presentPayment('token', onFailedAttempt: heard.add);
+
+      expect(heard.single.recovery, const RecoveryUnrecognized('later_thing'));
+    });
+
+    test('stops listening when the call ends', () async {
+      final heard = <PayCrossFailedAttempt>[];
+      PayCross.debugHostApi = FakeHost(result: g.PcCancelled());
+
+      await PayCross.presentPayment('token', onFailedAttempt: heard.add);
+      await _pushFailedAttempt('tx-late', 'retry');
+
+      expect(heard, isEmpty);
+
+      PayCross.debugHostApi = FakeHost(
+        error: PlatformException(code: 'paycross_no_activity'),
+      );
+
+      await expectLater(
+        PayCross.presentPayment('token', onFailedAttempt: heard.add),
+        throwsA(isA<PayCrossIntegrationError>()),
+      );
+      await _pushFailedAttempt('tx-late', 'retry');
+
+      expect(heard, isEmpty);
+    });
+
+    test('a second call hears only its own callback', () async {
+      final first = <PayCrossFailedAttempt>[];
+      final second = <PayCrossFailedAttempt>[];
+      PayCross.debugHostApi = FakeHost(result: g.PcCancelled());
+      await PayCross.presentPayment('token', onFailedAttempt: first.add);
+
+      PayCross.debugHostApi = FakeHost(result: g.PcCancelled())
+        ..beforeReturn = () => _pushFailedAttempt('tx-2', 'retry');
+      await PayCross.presentPayment('token', onFailedAttempt: second.add);
+
+      expect(first, isEmpty);
+      expect(second.single.transactionId, 'tx-2');
+    });
+  });
+
   group('integration errors', () {
     test('a platform error becomes a typed PayCrossIntegrationError', () async {
       PayCross.debugHostApi = (FakeHost(
@@ -408,6 +491,28 @@ void main() {
       expect(host.lastConfiguration?.environment, g.PcEnvironment.sandbox);
       expect(host.lastConfiguration?.brandColorArgb, 0xFF6750A4);
       expect(host.lastConfiguration?.testCardPrefill?.pan, '4111111111111111');
+    });
+
+    test('the generated prefill and configuration print no card data', () {
+      const pan = '4111111111111111';
+      final prefill = g.PcTestCardPrefill(
+        cardholderName: 'Test',
+        pan: pan,
+        expireMonth: '12',
+        expireYear: '2030',
+        cvv: '123',
+        saveCard: false,
+      );
+      final configuration = g.PcConfiguration(
+        environment: g.PcEnvironment.sandbox,
+        testCardPrefill: prefill,
+      );
+
+      for (final text in [prefill.toString(), configuration.toString()]) {
+        expect(text, isNot(contains(pan)));
+        expect(text, isNot(contains('cvv: 123')));
+        expect(text, contains('PcTestCardPrefill(redacted)'));
+      }
     });
 
     test('a Google Pay merchant id reaches the platform', () async {

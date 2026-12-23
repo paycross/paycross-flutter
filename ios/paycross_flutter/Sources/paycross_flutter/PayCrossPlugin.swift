@@ -6,15 +6,20 @@ import UIKit
 
 /// Flutter plugin that bridges the Dart API onto the native iOS SDK.
 public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
+    private var flutterApi: PayCrossFlutterApi?
+
     public static func register(with registrar: FlutterPluginRegistrar) {
+        let plugin = PayCrossPlugin()
+        plugin.flutterApi = PayCrossFlutterApi(binaryMessenger: registrar.messenger())
         PayCrossHostApiSetup.setUp(
             binaryMessenger: registrar.messenger(),
-            api: PayCrossPlugin()
+            api: plugin
         )
     }
 
     public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
         PayCrossHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: nil)
+        flutterApi = nil
         Self.finishPending(.failure(Self.error(
             Self.errorResultUnknown,
             "The Flutter engine detached while a payment was in flight. "
@@ -65,6 +70,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
         }
 
         Task { @MainActor in
+            defer { Self.state.endPresenting() }
             guard let presenter = Self.topmostViewController() else {
                 return Self.finishPending(.failure(
                     Self.error(Self.errorNoPresenter, "No view controller is available to present from.")
@@ -74,7 +80,16 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
             // PaymentSheet.present traps in debug without a configuration, so it is re-applied on every call.
             Self.apply(configuration)
 
-            let result = await PaymentSheet(sessionToken: sessionToken).present(from: presenter)
+            let sheet = PaymentSheet(sessionToken: sessionToken)
+            sheet.onFailedAttempt = { [weak self] attempt in
+                self?.flutterApi?.onFailedAttempt(
+                    attempt: PcFailedAttempt(
+                        transactionId: attempt.transactionID,
+                        recovery: attempt.recovery.apiValue
+                    )
+                ) { _ in }
+            }
+            let result = await sheet.present(from: presenter)
             Self.finishPending(.success(result.toPigeon()))
         }
     }
@@ -108,7 +123,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
 
     private static let state = PluginState()
 
-    private static let pluginVersion = "0.9.0"
+    private static let pluginVersion = "0.10.0"
 
     private static let errorNotConfigured = "paycross_not_configured"
     private static let errorBusy = "paycross_busy"
@@ -123,7 +138,7 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
     private static func apply(_ configuration: PcConfiguration) {
         PayCrossAPI.configure(
             environment: configuration.environment.toNative(),
-            testCardPrefill: configuration.testCardPrefill?.toNative(),
+            testCardPrefill: configuration.nativeTestCardPrefill,
             applePayMerchantIdentifier: configuration.applePayMerchantId,
             appearance: configuration.appearance?.toNative()
                 // Dart sends the deprecated brand colour only when no appearance is given.
@@ -138,6 +153,10 @@ public class PayCrossPlugin: NSObject, FlutterPlugin, PayCrossHostApi {
 }
 
 // MARK: - Mapping
+
+extension PcConfiguration {
+    var nativeTestCardPrefill: TestCardPrefill? { environment == .sandbox ? testCardPrefill?.toNative() : nil }
+}
 
 private extension PcEnvironment {
     func toNative() -> PayCrossEnvironment {
@@ -292,24 +311,31 @@ extension Recovery {
 // MARK: - Shared state
 
 // @unchecked Sendable: reads run on the channel thread, writes on the main actor; the lock keeps both safe.
-private final class PluginState: @unchecked Sendable {
+final class PluginState: @unchecked Sendable {
     private let lock = NSLock()
     private var storedConfiguration: PcConfiguration?
     private var pending: ((Result<PcPaymentResult, Error>) -> Void)?
+    private var presenting = false
 
     var cached: PcConfiguration? {
         get { lock.withLock { storedConfiguration } }
         set { lock.withLock { storedConfiguration = newValue } }
     }
 
-    var isPresenting: Bool { lock.withLock { pending != nil } }
+    // WHY: the result is taken before the sheet's task ends, so busy is its own flag rather than a pending result.
+    var isPresenting: Bool { lock.withLock { presenting } }
 
     func beginPresenting(_ completion: @escaping (Result<PcPaymentResult, Error>) -> Void) -> Bool {
         lock.withLock {
-            if pending != nil { return false }
+            if presenting { return false }
+            presenting = true
             pending = completion
             return true
         }
+    }
+
+    func endPresenting() {
+        lock.withLock { presenting = false }
     }
 
     func takePending() -> ((Result<PcPaymentResult, Error>) -> Void)? {

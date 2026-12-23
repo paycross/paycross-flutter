@@ -7,6 +7,58 @@
   them rather than only turning red, and a country select that shows what it is
   asking for before it is opened. Every demo before it ran the sheet from
   paycross-android 0.8.4 and PayCross 0.7.3.
+* The demo shop disables Pay after a decline that must not be retried and no
+  longer asks for another card on that order, and the automation screen frees
+  Pay after any error, not only an integration error.
+
+## 0.10.0
+
+Pins the native releases paycross-android 0.10.0 and PayCross 0.10.0.
+`presentPayment` gains `onFailedAttempt`, and the Pigeon contract changes with
+it. The sheet is native, so most of the changes below come with the pins.
+
+**Upgrading:** some results that used to be cancelled or failed are now pending
+(`PayCrossPending`). Pending means: ask your server whether the customer paid.
+
+* `presentPayment` takes an optional `onFailedAttempt` callback for each failed
+  payment attempt while the sheet stays open. It is not the outcome of the
+  payment.
+* Cancel after a Pay that got no clear answer is pending, not cancelled.
+* A session token that expires after such a Pay, or has already expired when the
+  sheet opens, is pending, not a `restart` failure.
+* A decline or cancel while an earlier Pay is still unanswered is pending.
+* Cancelling 3-D Secure checks the payment first: the result can be success,
+  failure or pending, and is cancelled only while the bank is still waiting.
+* A sheet reopened while the bank is still waiting in 3-D Secure shows the form,
+  not the old challenge.
+* A reopened sheet that cannot read where an earlier payment stands returns
+  pending.
+* After a Pay that got no clear answer or a gateway error, paying the same way
+  again does not start a second charge.
+* Links from the 3-D Secure page to a bank app open that app and do not end the
+  step.
+* The plugin stays busy from `presentPayment` until the sheet's result reaches
+  Dart, and an error while presenting no longer leaves it busy: on Android a
+  configuration that throws used to fail every later call with `paycross_busy`,
+  and on iOS a second `presentPayment` or `configure` was accepted while the
+  first sheet was still shown.
+* On Android a second payment sheet is refused with `paycross_busy` until the
+  first one closes, even after the host Activity or engine was destroyed while
+  it was open.
+* On Android, a Flutter engine or host Activity that goes away no longer ends a
+  payment call made by another engine.
+* The test card prefill is dropped by both plugins outside sandbox, and the
+  generated Pigeon classes no longer print its card number or CVV.
+* Android: card number, expiry and cardholder name are empty after the system
+  kills the app; they are no longer kept in saved instance state.
+* Android: a crash of the WebView renderer during 3-D Secure no longer crashes
+  the app.
+* iOS: the 3-D Secure page does not open `sms`, `tel`, `facetime`, `mailto`, App
+  Store or your app's own links, and opens at most one app link without a tap.
+* iOS: the 3-D Secure screen is hidden in the app-switcher snapshot.
+* iOS: the detail of an Apple Pay refusal is logged in debug builds only.
+* iOS: a result that arrives while the sheet is still opening closes the sheet
+  and is returned.
 
 ## 0.9.0
 

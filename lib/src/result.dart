@@ -81,8 +81,7 @@ class PayCrossPending extends PayCrossResult {
     required this.reasonRaw,
   });
 
-  /// The transaction to reconcile against, or null when the result was lost
-  /// before one was known.
+  /// The transaction to reconcile against, or null when none is known.
   final String? transactionId;
 
   /// Why the outcome is unknown. Every reason calls for the same merchant action.
@@ -109,7 +108,7 @@ enum PayCrossPendingReason {
   /// host Activity went away.
   resultLost,
 
-  /// The server answered `verify_before_retry`, so it has no verdict either.
+  /// The outcome is unknown and must be verified before retrying.
   serverVerify,
 
   /// A wire name this version of the plugin does not know.

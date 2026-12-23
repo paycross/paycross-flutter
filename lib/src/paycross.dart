@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'appearance.dart';
 import 'environment.dart';
 import 'errors.dart';
+import 'failed_attempt.dart';
 import 'generated/paycross_api.g.dart' as g;
 import 'recovery.dart';
 import 'result.dart';
@@ -118,7 +119,15 @@ abstract final class PayCross {
   ///
   /// A decline is a [PayCrossFailure] and an unobserved outcome a
   /// [PayCrossPending]. A platform rejection is thrown as a [PayCrossIntegrationError].
-  static Future<PayCrossResult> presentPayment(String sessionToken) async {
+  ///
+  /// [onFailedAttempt] is called for each payment attempt that fails while the
+  /// sheet is open. It is not the outcome of the payment: the returned result
+  /// and your server's webhook decide. Do not fulfil or cancel an order, or
+  /// create a new session, from it. An unanswered Pay is not reported.
+  static Future<PayCrossResult> presentPayment(
+    String sessionToken, {
+    void Function(PayCrossFailedAttempt attempt)? onFailedAttempt,
+  }) async {
     if (_inFlight) {
       throw const PayCrossIntegrationError(
         PayCrossErrorCode.busy,
@@ -127,6 +136,9 @@ abstract final class PayCross {
     }
     _inFlight = true;
     try {
+      if (onFailedAttempt != null) {
+        g.PayCrossFlutterApi.setUp(_FailedAttemptHandler(onFailedAttempt));
+      }
       return _toPublic(await _api.presentPayment(sessionToken));
     } on PlatformException catch (e) {
       // Returned, not thrown: the payment may have been authorized.
@@ -143,6 +155,7 @@ abstract final class PayCross {
         e.message ?? 'The payment could not be presented.',
       );
     } finally {
+      if (onFailedAttempt != null) g.PayCrossFlutterApi.setUp(null);
       _inFlight = false;
     }
   }
@@ -217,4 +230,18 @@ abstract final class PayCross {
     ),
     g.PcCancelled() => PayCrossCancelled(transactionId: raw.transactionId),
   };
+}
+
+class _FailedAttemptHandler extends g.PayCrossFlutterApi {
+  _FailedAttemptHandler(this._onFailedAttempt);
+
+  final void Function(PayCrossFailedAttempt attempt) _onFailedAttempt;
+
+  @override
+  void onFailedAttempt(g.PcFailedAttempt attempt) => _onFailedAttempt(
+    PayCrossFailedAttempt(
+      transactionId: attempt.transactionId,
+      recovery: PayCrossRecovery.fromApiValue(attempt.recovery),
+    ),
+  );
 }

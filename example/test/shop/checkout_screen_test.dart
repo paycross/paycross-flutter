@@ -215,6 +215,29 @@ void main() {
       );
     });
 
+    testWidgets('a decline that must not be retried leaves Pay dead', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          present: (_) async => const PayCrossFailure(
+            transactionId: 'txn-2',
+            recovery: RecoveryDoNotRetry(),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Pay €24.00'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(shopFinalDeclineMessage), findsOneWidget);
+      expect(find.text(shopDeclinedMessage), findsNothing);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+    });
+
     testWidgets('an unresolved payment tells the shopper not to pay again', (
       tester,
     ) async {
