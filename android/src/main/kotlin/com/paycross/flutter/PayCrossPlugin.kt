@@ -285,7 +285,7 @@ class PayCrossPlugin internal constructor(
 
         const val EXTRA_RESULT = "result"
 
-        const val PLUGIN_VERSION = "0.9.0"
+        const val PLUGIN_VERSION = "0.10.0"
 
         const val ERROR_NOT_CONFIGURED = "paycross_not_configured"
         const val ERROR_BUSY = "paycross_busy"

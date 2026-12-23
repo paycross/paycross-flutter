@@ -10,7 +10,7 @@ Cards on both platforms, Google Pay on Android, and Apple Pay on iOS.
 
 ```yaml
 dependencies:
-  paycross_flutter: ^0.9.0
+  paycross_flutter: ^0.10.0
 ```
 
 Then raise both platform minimums: `minSdk = 24` in your app's
@@ -87,8 +87,6 @@ engine stays alive (a cached or add-to-app engine), the call ends at once as
 `PayCrossPending` with reason `resultLost`. With a plain `FlutterActivity` the
 engine is destroyed with the Activity: the call never returns, so check your
 server when the app starts again.
-
-Reporting an unknown outcome as pending and opening bank apps from 3-D Secure need the native SDK releases after Android 0.9.2 and iOS 0.9.1.
 
 ## Failed attempts
 

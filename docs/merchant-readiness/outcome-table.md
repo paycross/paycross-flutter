@@ -127,7 +127,7 @@ comes back as `result:failure:do_not_retry:<txn>` directly.** The label's
 recovery token is the server's own `failure.recovery` string, which is what
 makes the comparison in this table a direct one.
 
-With the native SDK releases after Android 0.9.2 and iOS 0.9.1, a cancel is
+With paycross-android 0.10.0 and PayCross 0.10.0, a cancel is
 `result:cancelled` only when nothing may have been paid: a Pay that got no
 answer, or a cancelled 3-D Secure whose status cannot be read or is not yet
 final, is reported as pending instead. The cells here were recorded before that.

@@ -73,7 +73,7 @@ kotlin {
 
 dependencies {
     // api, not implementation: PayCrossResult and Recovery are in the public Kotlin surface.
-    api("com.pay-cross:paycross-android:0.9.2")
+    api("com.pay-cross:paycross-android:0.10.0")
 
     testImplementation("org.jetbrains.kotlin:kotlin-test")
 }
