@@ -20,9 +20,12 @@ import com.paycross.sdk.PayCrossResult
 import com.paycross.sdk.PendingReason
 import com.paycross.sdk.Recovery
 import com.paycross.sdk.ThemeMode
+import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
+import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.PluginRegistry
 import java.lang.reflect.Proxy
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,6 +36,11 @@ import kotlin.test.assertTrue
 private const val SHEET_REQUEST_CODE = 0x5043
 
 internal class PayCrossPluginTest {
+
+    @BeforeTest
+    fun clearTheProcessWideConfiguration() {
+        PayCrossPlugin().forgetConfiguration()
+    }
 
     private fun presentPaymentError(token: String): FlutterError {
         var result: Result<PcPaymentResult>? = null
@@ -300,26 +308,47 @@ internal class PayCrossPluginTest {
     }
 
     @Test
-    fun aDestroyedHostThatComesBack_getsTheSheetsResult() {
+    fun anotherEngineDetaching_leavesTheOpenCallToGetTheSheetsResult() {
         val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
-        val plugin = plugin(mutableListOf(), mutableListOf())
+        val first = plugin(mutableListOf(), mutableListOf())
+        val second = plugin(mutableListOf(), mutableListOf())
         val results = mutableListOf<Result<PcPaymentResult>>()
         try {
-            plugin.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
-            plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
-            plugin.presentPayment("token") { results += it }
-            plugin.onDetachedFromActivity()
+            first.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            first.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            first.presentPayment("token") { results += it }
+            second.onDetachedFromEngine(engineBinding())
 
             assertTrue(results.isEmpty())
 
-            plugin.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
-            listeners.last().onActivityResult(SHEET_REQUEST_CODE, Activity.RESULT_CANCELED, null)
+            listeners.first().onActivityResult(SHEET_REQUEST_CODE, Activity.RESULT_CANCELED, null)
 
             assertEquals(1, results.size)
             assertTrue(results.single().getOrNull() is PcCancelled)
         } finally {
             freeSheet(listeners)
-            plugin.forgetConfiguration()
+            first.forgetConfiguration()
+        }
+    }
+
+    @Test
+    fun anotherEnginesFinishingHost_leavesTheOpenCallAndKeepsThePluginBusy() {
+        val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+        val first = plugin(mutableListOf(), mutableListOf())
+        val second = plugin(mutableListOf(), mutableListOf())
+        var firstResult: Result<PcPaymentResult>? = null
+        try {
+            first.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            first.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            first.presentPayment("token") { firstResult = it }
+            second.onAttachedToActivity(bindingTo(detachedActivity(finishing = true), listeners))
+            second.onDetachedFromActivity()
+
+            assertNull(firstResult)
+            assertEquals("paycross_busy", presentWith(first).code)
+        } finally {
+            freeSheet(listeners)
+            first.forgetConfiguration()
         }
     }
 
@@ -338,7 +367,7 @@ internal class PayCrossPluginTest {
             first.onDetachedFromActivity()
             second.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
 
-            assertNull(firstResult)
+            assertEquals("paycross_result_unknown", errorCode(firstResult))
             assertEquals("paycross_busy", presentWith(second).code)
             assertEquals(
                 "paycross_busy",
@@ -484,14 +513,33 @@ internal class PayCrossPluginTest {
 
     // The unit-test android.jar cannot run Activity's constructor, so the instance is allocated without it.
     private fun detachedActivity(finishing: Boolean = false): HostActivity {
+        val host = allocate(HostActivity::class.java)
+        host.finishing = finishing
+        return host
+    }
+
+    // WHY: the binding's constructor wants a whole engine, and a detach reads only its messenger.
+    private fun engineBinding(): FlutterPlugin.FlutterPluginBinding {
+        val binding = allocate(FlutterPlugin.FlutterPluginBinding::class.java)
+        val messenger = FlutterPlugin.FlutterPluginBinding::class.java.getDeclaredField("binaryMessenger")
+        messenger.isAccessible = true
+        messenger.set(
+            binding,
+            Proxy.newProxyInstance(
+                BinaryMessenger::class.java.classLoader,
+                arrayOf(BinaryMessenger::class.java)
+            ) { _, _, _ -> null }
+        )
+        return binding
+    }
+
+    private fun <T> allocate(type: Class<T>): T {
         val unsafeClass = Class.forName("sun.misc.Unsafe")
         val field = unsafeClass.getDeclaredField("theUnsafe")
         field.isAccessible = true
         val unsafe = field.get(null)
-        val allocate = unsafeClass.getMethod("allocateInstance", Class::class.java)
-        val host = allocate.invoke(unsafe, HostActivity::class.java) as HostActivity
-        host.finishing = finishing
-        return host
+        val allocateInstance = unsafeClass.getMethod("allocateInstance", Class::class.java)
+        return type.cast(allocateInstance.invoke(unsafe, type))
     }
 
     private fun bindingTo(

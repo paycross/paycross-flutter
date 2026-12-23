@@ -65,6 +65,7 @@ class PayCrossPlugin internal constructor(
 
     override fun onDetachedFromEngine(flutterPluginBinding: FlutterPlugin.FlutterPluginBinding) {
         PayCrossHostApi.setUp(flutterPluginBinding.binaryMessenger, null)
+        if (anotherOwnsPending()) return
         finishPending(
             Result.failure(
                 integrationError(
@@ -87,9 +88,8 @@ class PayCrossPlugin internal constructor(
     override fun onDetachedFromActivity() {
         val finishing = binding?.activity?.isFinishing == true
         detach()
-        // WHY: a destroyed host that is not finishing is recreated, re-attaches and receives the sheet's result.
-        if (!finishing) return
-        clearSheetOpen()
+        if (anotherOwnsPending()) return
+        if (finishing) clearSheetOpen()
         finishPending(
             Result.failure(
                 integrationError(
@@ -169,6 +169,7 @@ class PayCrossPlugin internal constructor(
             }
             sheetOpen = true
             pending = callback
+            owner = this
         }
 
         // Re-applied on every call, because a hot restart resets the SDK's process state.
@@ -226,10 +227,15 @@ class PayCrossPlugin internal constructor(
 
     private fun finishPending(result: Result<PcPaymentResult>) {
         val callback = synchronized(LOCK) {
-            pending.also { pending = null }
+            pending.also {
+                pending = null
+                owner = null
+            }
         } ?: return
         callback(result)
     }
+
+    private fun anotherOwnsPending() = synchronized(LOCK) { pending != null && owner !== this }
 
     private fun finishSheet(result: Result<PcPaymentResult>) {
         clearSheetOpen()
@@ -257,6 +263,7 @@ class PayCrossPlugin internal constructor(
         val LOCK = Any()
 
         var pending: ((Result<PcPaymentResult>) -> Unit)? = null
+        var owner: PayCrossPlugin? = null
         var sheetOpen = false
         var cached: PcConfiguration? = null
 
