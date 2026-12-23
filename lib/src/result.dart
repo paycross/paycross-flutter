@@ -81,8 +81,7 @@ class PayCrossPending extends PayCrossResult {
     required this.reasonRaw,
   });
 
-  /// The transaction to reconcile against, or null when the result was lost
-  /// before one was known.
+  /// The transaction to reconcile against, or null when none is known.
   final String? transactionId;
 
   /// Why the outcome is unknown. Every reason calls for the same merchant action.
@@ -105,8 +104,8 @@ enum PayCrossPendingReason {
   /// The native SDK's status poll reached its deadline without a verdict.
   pollTimeout,
 
-  /// The native result could not reach Dart, for example because the engine or
-  /// a finishing host Activity went away.
+  /// The native result never reached Dart, for example because the engine or
+  /// host Activity went away.
   resultLost,
 
   /// The outcome is unknown and must be verified before retrying.

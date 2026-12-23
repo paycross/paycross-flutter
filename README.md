@@ -60,6 +60,9 @@ and on app restart.
   retries the server asked for used up, or on iOS a success with no transaction
   id), and then the shopper cancelled or the session token expired on the open
   form; there is no transaction id;
+- on Android, Pay answered success with no transaction id and the session has no
+  earlier one; this is reported at once, without a cancel, and there is no
+  transaction id;
 - the server asked to verify before retrying;
 - status polling reached its 8-minute deadline (`pollTimeout`);
 - the shopper cancelled 3-D Secure and the status could not be read, or was not
@@ -73,16 +76,17 @@ and on app restart.
   that decision: success, or failure (pending if the server asks to verify
   before retrying).
 - A decline that must not be retried is a failure.
-- A token that expires after a decline that can be retried is a failure whose
-  recovery is `restart`.
+- A token that expires on the open form with no Pay in doubt, also after a
+  decline that can be retried, is a failure whose recovery is `restart`, with no
+  transaction id.
 - A session the server reports as `expired` is a failure whose recovery is
   `restart`, with the session's latest transaction id.
 
-On Android, if the host Activity is destroyed under the sheet but will be
-recreated, and the Flutter engine stays alive (a cached or add-to-app engine),
-you get the sheet's real result. With a plain `FlutterActivity` the engine is
-destroyed with the Activity, so the real result cannot reach Dart and the call
-ends as `PayCrossPending` with reason `resultLost`.
+On Android, if the host Activity is destroyed under the sheet and the Flutter
+engine stays alive (a cached or add-to-app engine), the call ends at once as
+`PayCrossPending` with reason `resultLost`. With a plain `FlutterActivity` the
+engine is destroyed with the Activity: the call never returns, so check your
+server when the app starts again.
 
 Reporting an unknown outcome as pending and opening bank apps from 3-D Secure need the native SDK releases after Android 0.9.2 and iOS 0.9.1.
 

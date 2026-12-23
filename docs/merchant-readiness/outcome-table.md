@@ -131,6 +131,9 @@ With the native SDK releases after Android 0.9.2 and iOS 0.9.1, a cancel is
 `result:cancelled` only when nothing may have been paid: a Pay that got no
 answer, or a cancelled 3-D Secure whose status cannot be read or is not yet
 final, is reported as pending instead. The cells here were recorded before that.
+A token past `exp` at open is likewise reported as pending instead of
+`result:failure:restart:`, so it is no longer label-identical to the malformed
+token.
 
 ### The caveat on that comparison, and it is not symmetric
 
@@ -215,10 +218,10 @@ Two Android contracts worth stating because they are counter-intuitive
   it. The cell rotates *after* submit for that reason.
 * `dont_keep_activities` is **inert** on this emulator, so the plugin's detach
   path is still unmeasured.
-* When the host Activity is destroyed but not finishing, the plugin keeps the
-  call open and answers with the sheet's real result once the Activity is
-  recreated. When it is finishing, or the engine detaches (as it does with a
-  plain `FlutterActivity`), the answer is pending `result_lost`.
+* When the host Activity is destroyed and the engine survives, the plugin
+  answers pending `result_lost`. With a plain `FlutterActivity` the engine is
+  destroyed too and the call never returns: check your server when the app
+  starts again.
 
 ## Saved cards
 
