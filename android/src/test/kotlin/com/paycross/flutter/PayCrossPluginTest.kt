@@ -300,6 +300,30 @@ internal class PayCrossPluginTest {
     }
 
     @Test
+    fun aDestroyedHostThatComesBack_getsTheSheetsResult() {
+        val listeners = mutableListOf<PluginRegistry.ActivityResultListener>()
+        val plugin = plugin(mutableListOf(), mutableListOf())
+        val results = mutableListOf<Result<PcPaymentResult>>()
+        try {
+            plugin.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            plugin.configure(PcConfiguration(environment = PcEnvironment.SANDBOX))
+            plugin.presentPayment("token") { results += it }
+            plugin.onDetachedFromActivity()
+
+            assertTrue(results.isEmpty())
+
+            plugin.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
+            listeners.last().onActivityResult(SHEET_REQUEST_CODE, Activity.RESULT_CANCELED, null)
+
+            assertEquals(1, results.size)
+            assertTrue(results.single().getOrNull() is PcCancelled)
+        } finally {
+            freeSheet(listeners)
+            plugin.forgetConfiguration()
+        }
+    }
+
+    @Test
     fun aSheetLeftOpenByADestroyedActivity_keepsEveryEngineBusy() {
         val launches = mutableListOf<String>()
         val applied = mutableListOf<PcConfiguration>()
@@ -314,7 +338,7 @@ internal class PayCrossPluginTest {
             first.onDetachedFromActivity()
             second.onAttachedToActivity(bindingTo(detachedActivity(), listeners))
 
-            assertEquals("paycross_result_unknown", errorCode(firstResult))
+            assertNull(firstResult)
             assertEquals("paycross_busy", presentWith(second).code)
             assertEquals(
                 "paycross_busy",

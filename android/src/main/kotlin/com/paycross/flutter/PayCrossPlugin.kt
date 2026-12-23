@@ -87,7 +87,9 @@ class PayCrossPlugin internal constructor(
     override fun onDetachedFromActivity() {
         val finishing = binding?.activity?.isFinishing == true
         detach()
-        if (finishing) clearSheetOpen()
+        // WHY: a destroyed host that is not finishing is recreated, re-attaches and receives the sheet's result.
+        if (!finishing) return
+        clearSheetOpen()
         finishPending(
             Result.failure(
                 integrationError(
