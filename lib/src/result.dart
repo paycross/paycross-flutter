@@ -105,11 +105,11 @@ enum PayCrossPendingReason {
   /// The native SDK's status poll reached its deadline without a verdict.
   pollTimeout,
 
-  /// The native result never reached Dart, for example because the engine or
-  /// host Activity went away.
+  /// The native result could not reach Dart, for example because the engine or
+  /// a finishing host Activity went away.
   resultLost,
 
-  /// The server answered `verify_before_retry`, so it has no verdict either.
+  /// The outcome is unknown and must be verified before retrying.
   serverVerify,
 
   /// A wire name this version of the plugin does not know.

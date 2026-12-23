@@ -17,6 +17,8 @@
   Pay after any error, not only an integration error.
 * On Android a second payment sheet is refused with `paycross_busy` until the first one closes, even after the host Activity or engine was destroyed while it was open.
 * The test card prefill is dropped by both plugins outside sandbox, and the generated Pigeon classes no longer print its card number or CVV.
+* On Android, a host Activity that is destroyed under the payment sheet and will be recreated no longer ends the call as `result_lost`: the call stays open and returns the sheet's result, as long as the Flutter engine survives.
+* The documented payment outcomes, including an unknown outcome reported as pending, come with the next native SDK releases.
 
 ## 0.9.0
 

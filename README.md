@@ -39,6 +39,53 @@ switch (result) {
 
 The [example app](example/lib/main.dart) is this quickstart as a runnable screen.
 
+## Outcomes
+
+Check your server on `PayCrossPending`, `PayCrossCancelled`, a thrown `unknown`
+and on app restart.
+
+**`PayCrossCancelled`**, when the shopper dismisses the sheet:
+
+- before pressing Pay, or after a Pay that was refused (an HTTP 4xx, or
+  `success: false` with no request to retry later) with no earlier attempt in
+  doubt;
+- after a decline that can be retried; it carries the declined transaction id;
+- by cancelling 3-D Secure while the bank is still waiting for the shopper; it
+  carries the transaction id.
+
+**`PayCrossPending`**, when the payment may have gone through. The reason is
+`serverVerify` unless another is named:
+
+- Pay got no answer (a network error, an HTTP 5xx, an unreadable response, the
+  retries the server asked for used up, or on iOS a success with no transaction
+  id), and then the shopper cancelled or the session token expired on the open
+  form; there is no transaction id;
+- the server asked to verify before retrying;
+- status polling reached its 8-minute deadline (`pollTimeout`);
+- the shopper cancelled 3-D Secure and the status could not be read, or was not
+  yet final (`processing`, for example); it carries the transaction id;
+- the session token had already expired when the sheet was opened, also after a
+  fresh app start; it carries the transaction id if one is known.
+
+**`PayCrossSuccess` and `PayCrossFailure`**:
+
+- A shopper who cancels 3-D Secure after the payment was already decided gets
+  that decision: success, or failure (pending if the server asks to verify
+  before retrying).
+- A decline that must not be retried is a failure.
+- A token that expires after a decline that can be retried is a failure whose
+  recovery is `restart`.
+- A session the server reports as `expired` is a failure whose recovery is
+  `restart`, with the session's latest transaction id.
+
+On Android, if the host Activity is destroyed under the sheet but will be
+recreated, and the Flutter engine stays alive (a cached or add-to-app engine),
+you get the sheet's real result. With a plain `FlutterActivity` the engine is
+destroyed with the Activity, so the real result cannot reach Dart and the call
+ends as `PayCrossPending` with reason `resultLost`.
+
+Reporting an unknown outcome as pending and opening bank apps from 3-D Secure need the native SDK releases after Android 0.9.2 and iOS 0.9.1.
+
 ## Accessibility and device data
 
 The payment sheet is native, so its accessibility and the data it sends come
